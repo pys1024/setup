@@ -57,3 +57,51 @@ keybind = ctrl+shift+t=unbind
 
 # Keep Ghostty's "new tab" action available on an alternative shortcut.
 keybind = ctrl+shift+alt+t=new_tab
+
+# Pass Alt+1..9 through to tmux for pane selection even with multiple tabs.
+keybind = alt+1=unbind
+keybind = alt+2=unbind
+keybind = alt+3=unbind
+keybind = alt+4=unbind
+keybind = alt+5=unbind
+keybind = alt+6=unbind
+keybind = alt+7=unbind
+keybind = alt+8=unbind
+keybind = alt+9=unbind
+keybind = alt+digit_1=unbind
+keybind = alt+digit_2=unbind
+keybind = alt+digit_3=unbind
+keybind = alt+digit_4=unbind
+keybind = alt+digit_5=unbind
+keybind = alt+digit_6=unbind
+keybind = alt+digit_7=unbind
+keybind = alt+digit_8=unbind
+keybind = alt+digit_9=unbind
+
+# --- Theme (ported from .config/kitty/kitty.conf) ---
+font-family = SauceCodePro Nerd Font
+font-size = 14
+
+background = #1e1f29
+foreground = #e6e6e6
+cursor-color = #bbbbbb
+cursor-text = #ffffff
+selection-foreground = #ffffff
+selection-background = #44475a
+
+palette = 0=#000000
+palette = 1=#ff5555
+palette = 2=#50fa7b
+palette = 3=#f1fa8c
+palette = 4=#bd93f9
+palette = 5=#ff79c6
+palette = 6=#8be9fd
+palette = 7=#bbbbbb
+palette = 8=#555555
+palette = 9=#ff5555
+palette = 10=#50fa7b
+palette = 11=#f1fa8c
+palette = 12=#bd93f9
+palette = 13=#ff79c6
+palette = 14=#8be9fd
+palette = 15=#ffffff

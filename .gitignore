@@ -2,3 +2,13 @@ bak_*
 __pycache__
 .bash_path
 .omo
+
+# local secrets, never track
+.codex/auth.json
+.config/opencode/service.json
+.npmrc
+*.key
+*.pem
+*.token
+.env*
+!.env.example

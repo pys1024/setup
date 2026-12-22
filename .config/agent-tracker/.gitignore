@@ -1,0 +1,8 @@
+# build output
+/bin/
+/run/
+/.build/
+
+# python/test scratch
+/test/docker/__pycache__/
+*.pyc

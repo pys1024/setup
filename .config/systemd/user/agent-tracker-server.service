@@ -1,0 +1,13 @@
+[Unit]
+Description=agent-tracker server
+Documentation=https://github.com/david/agent-tracker
+
+[Service]
+Type=simple
+ExecStart=%h/.config/agent-tracker/bin/tracker-server
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

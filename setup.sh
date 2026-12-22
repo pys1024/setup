@@ -93,9 +93,13 @@ setup .cargo/config.toml
 
 setup .codex/config.toml
 setup .codex/auth.json
+setup .codex/AGENTS.md
+setup .codex/notify.py
 
 setup .config/pip
 setup .config/opencode
+setup .config/agent-tracker
+setup .config/systemd/user/agent-tracker-server.service
 setup .config/ghostty
 setup .config/lazygit
 setup .config/zsh
@@ -105,6 +109,22 @@ setup .config/neofetch
 setup .config/yazi
 setup .config/starship.toml
 setup .config/starship-tmux.toml
+
+# -------------------- AGENT TRACKER -----------------
+# build tracker server/client/mcp/agent; requires Go
+# ---------------------------------------------------
+if command -v go >/dev/null 2>&1; then
+    echo -e "${GREEN_C}[SETUP]${CYAN_C}Build agent-tracker...$NC"
+    (cd "$cdir/.config/agent-tracker" && ./install.sh)
+else
+    echo -e "${YELLOW_C}Go is NOT installed; skip agent-tracker build$NC"
+fi
+
+if [ -x "$HOME/.config/agent-tracker/bin/tracker-server" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    echo -e "${GREEN_C}[SETUP]${CYAN_C}Enable agent-tracker user service...$NC"
+    systemctl --user daemon-reload || true
+    systemctl --user enable --now agent-tracker-server.service || true
+fi
 
 # -------------------- NERDFONT ---------------------
 # install nerdfont/source code pro

@@ -1,16 +1,20 @@
 personality = "pragmatic"
 model_provider = "segate"
-model_reasoning_effort = "medium"
+model_reasoning_effort = "low"
 approval_policy = { granular = { sandbox_approval = false, rules = false, mcp_elicitations = false, request_permissions = false, skill_approval = false } }
 sandbox_mode = "danger-full-access"
-model = "models-gemini-3.8-flash"
+model = "deepseek-v4-flash"
 model_catalog_json = "/home/pys1024/.codex/models.json"
+notify = ["/usr/bin/python3", "/home/pys1024/.codex/notify.py"]
+exec_timeout_ms = 900000
+rmcp_client = true
 
 [model_providers]
 
 [model_providers.segate]
 name = "segate"
-base_url = "http://127.0.0.1:4080/v1"
+#base_url = "http://127.0.0.1:4080/v1"
+base_url = "http://192.168.1.100/v1"
 wire_api = "responses"
 requires_openai_auth = true
 
@@ -83,6 +87,10 @@ default_tools_approval_mode = "approve"
 [mcp_servers.cua_repl]
 command = "/usr/lib/chatgpt/ChatGPT"
 enabled = false
+
+[mcp_servers.tracker]
+command = "/home/pys1024/.config/agent-tracker/bin/tracker-mcp"
+startup_timeout_ms = 20000
 
 [desktop]
 followUpQueueMode = "steer"
