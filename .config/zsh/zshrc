@@ -20,3 +20,5 @@ source ~/.config/zsh/functions/co.zsh
 source ~/.config/zsh/functions/op.zsh
 source ~/.config/zsh/functions/se.zsh
 
+
+[ -r "$HOME/.config/setup/env.sh" ] && source "$HOME/.config/setup/env.sh"

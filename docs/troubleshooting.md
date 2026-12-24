@@ -342,20 +342,33 @@ ghostty +validate-config --config-file="$HOME/.config/ghostty/config"
   `Ctrl-PageUp/PageDown` 或 `Ctrl-Shift-ArrowLeft/Right`；
 - `alt+b`/`alt+f` 不被 Ghostty/tmux 拦截，保留给终端/readline；
 - 新建 Ghostty tab 使用 `ctrl+shift+alt+t`；
-- 字体缺失：运行 `./nerdfont/install.sh` 并 `fc-cache -f -v`。
+- 字体缺失：运行 `./nerdfont/install.sh`（幂等比较内容，仅变化时 `fc-cache -f`）；
+  WSL 还需确认 `/mnt/c/Windows/Fonts` 可写或出现 `NEEDS_USER_ACTION` 提示。
 
 ## 7. setup.sh / 软链 / 密钥
 
-- `setup.sh` 会把旧目标移到 `bak_<timestamp>/`；找不到目标时查看仓库根目录的 `bak_*`；
+- `setup.sh` 是幂等 provisioning 入口（默认 ensure；`--update` 升级；`--dry-run`
+  不落盘）；新架构/分组/镜像/代理见 [installation.md](./installation.md) 与
+  [environment-inventory.md](./environment-inventory.md)；
+- 旧目标备份：
+  - 用户文件/软链在 `bak_<timestamp>/`（`SETUP_BACKUP_DIR`）；
+  - 系统配置（apt 源、proxychains4/privoxy 等）在
+    `~/.local/state/setup/backups/<timestamp>/`；
+- 日志与可读报告在 `~/.local/state/setup/logs/`、`reports/`（`--dry-run` 不写）；
+  最新日志可直接看 `~/.local/state/setup/logs/latest.log`，其中包含任务步骤、执行过的
+  命令/退出码/耗时及其 stdout/stderr 输出、文件写入/备份/软链等操作记录；最新可读报告
+  为 `~/.local/state/setup/reports/latest.txt`（`--report-json` 仅显式导出 JSON）；
+  退出码：0 成功，1 必需失败，2 preflight/参数/不支持，3 等待用户操作
+  （`NEEDS_USER_ACTION`）；
 - `~/.setup` 应指向仓库根：
   ```bash
   readlink -f ~/.setup
   ```
-- `.codex/auth.json`、`.npmrc` 被忽略后，首次克隆时可能没有源文件，`setup.sh`
-  会创建指向仓库内目标的软链（暂时悬空）；在仓库对应路径创建本地文件即可：
-  ```bash
-  # 例：在仓库根创建 .codex/auth.json / .npmrc（内容按本机凭据）
-  ```
+- `.codex/auth.json` 作为本地忽略文件仍通过软链部署（可能悬空直到本地创建）；
+  `.npmrc`、`.cargo/config.toml`、`.config/pip` 不再软链进仓库，而是用户本地文件，
+  首次运行会备份并复制旧软链目标内容；
+- 私有 provisioning 数据放在 `~/.config/setup/secrets.env`（600，可在其中预填
+  `CLASH_PROFILE_URL`/`CLASH_HOST`/`CLASH_MIXED_PORT`）；不要写进仓库/文档；
 - 不要把密钥写进文档或提交；如果曾提交，执行：
   ```bash
   git rm --cached .codex/auth.json .config/opencode/service.json .npmrc jiekouai.key
@@ -363,9 +376,10 @@ ghostty +validate-config --config-file="$HOME/.config/ghostty/config"
   并轮换密钥；
 - `git ls-files | grep -Ei 'auth|service\.json|npmrc|\.key$'` 应无敏感项。
 
-## 8. Git 代理
+## 8. Git 代理与代理链
 
-`.gitconfig` 中配置了：
+`.gitconfig` 中配置了 `127.0.0.1:8118`（由 `proxy` 组管理的 privoxy 8118 →
+Clash 7897 转发；WSL 下 Clash 在 Windows 宿主）。
 
 ```ini
 [http]
@@ -374,20 +388,62 @@ ghostty +validate-config --config-file="$HOME/.config/ghostty/config"
     proxy = 127.0.0.1:8118
 ```
 
-如果本机没有 `127.0.0.1:8118` 代理，`git fetch/pull/push` 会失败。可临时或永久取消：
+排查：
 
 ```bash
-git config --global --unset http.proxy
-git config --global --unset https.proxy
-# 或修改仓库 .gitconfig 后重新 ./setup.sh
+# privoxy / Clash 状态
+systemctl status privoxy --no-pager
+# WSL: 检查 Windows 宿主 Clash（allow-lan/防火墙）与 CLASH_HOST
+cat /etc/privoxy/config | grep -E 'listen-address|forward /'
+cat /etc/proxychains4.conf
 ```
+
+- 代理链未就绪时先运行 `./setup.sh --only proxy`，按报告完成 secrets/GUI/手动步骤后重跑；
+  `setup.sh` 的下载/安装步骤会先尝试可用的本地 privoxy，否则清除继承的代理环境变量直连，
+  并忽略 `.gitconfig` 中的 8118 代理，避免代理未启动时卡住；
+- 需要临时直连：`munproxy` 或 `git -c http.proxy= -c https.proxy= ...`；
+- 如确实不需要全局 git 代理，可取消：
+  ```bash
+  git config --global --unset http.proxy
+  git config --global --unset https.proxy
+  ```
+  注意这会修改用户配置，确认不需要代理后再执行。
+
+### 8.1 provisioning / setup.sh 常见问题
+
+- **只读查看环境状态**：运行 `./setup.sh --check`（或 `--status`），输出当前状态报告
+  且不写任何文件/不执行安装；与 `--dry-run` 的区别是 `--check` 只展示当前状态
+  （含 `UPDATE_AVAILABLE`），`--dry-run` 展示将执行的计划；
+- **彩色输出/进度条/耗时**：终端下底部固定 3 行显示进度条、当前任务、最近日志/命令与
+  累计耗时，命令输出在上方滚动；重定向到文件或 CI 时自动纯文本，日志文件不写 ANSI
+  颜色码；需要关闭颜色用 `--no-color`，需要关闭固定状态区用 `SETUP_NO_UI=1`；
+- **`--dry-run` 与 no-op**：`--dry-run` 不写任何文件；ensure 第二次运行应无
+  `INSTALLED/UPDATED/CONFIGURED` 变化（只允许写 `~/.local/state/setup/` 报告日志）；
+- **sudo 密码/中途提示**：normal/update 运行开始时会提示一次 sudo 密码并后台保活
+  （`sudo -v` + `sudo -n true` keepalive），之后不再中途询问；`--dry-run`/`--list-*`
+  不触发。若取消/认证失败，会警告且 root 任务直接失败、用户态任务继续；可在运行前先
+  `sudo -v`，或使用 `--non-interactive` 仅在已有 sudo 时间戳时执行 root 任务；
+- **退出码 3 / 待人工操作**：查看报告 `Pending manual actions`；补齐 secrets、在
+  Clash Verge GUI 导入/激活订阅、放置预下载 `.deb` 到 `~/.cache/setup/downloads/`、
+  启动 Windows Clash/privoxy 等，然后重新运行同一命令自动继续；
+- **apt 失败/回滚**：apt 源先用备份恢复；检查 `aptitude` 是否已安装，apt 安装/升级
+  统一由 aptitude 处理；查看 `~/.local/state/setup/backups/`；
+- **provider 重复/冲突**：同一工具只应由一个 provider 管理；已存在的外部工具会跳过并
+  在报告的 Tools 表显示实际 provider/path；如要用首选 provider 迁移，先手动卸载旧来源
+  再重跑（不自动删除用户工具）；
+- **镜像配置未生效**：`mirrors` 任务写的是用户本地文件，运行
+  `./setup.sh --only mirrors --dry-run` 查看计划；检查 `~/.config/setup/env.sh`
+  是否被当前 shell source（新开 shell 或 `source ~/.config/setup/env.sh`）；
+- **WSL 无 systemd / 无 Windows 字体权限**：对应任务跳过或返回待人工提示，不视为
+  失败；按提示手动启动服务/复制字体后重跑。
 
 ## 9. Shell / zsh / 字体
 
 - 当前登录 shell 是 bash；zsh 配置只有在切换到 zsh 后才生效；
 - zsh `env.zsh` 仍有 `export TERM=screen-256color`（P1-5 被跳过），与
   `tmux-256color` 真彩色可能冲突；如使用 zsh，删除该行；
-- `agent` PATH 未默认加入（P1-5 被跳过）；用绝对路径或自行加入 PATH；
+- `agent-tracker` 的 PATH 由 `~/.config/setup/env.sh` / 配置管理；如工具找不到，
+  先执行 `source ~/.config/setup/env.sh`；
 - `starship` / `fzf` / `zoxide` 需要对应二进制存在，否则 `.bashrc` 会跳过；
 - Nerd Font 图标不显示：安装 `nerdfont/` 并 `fc-cache`。
 

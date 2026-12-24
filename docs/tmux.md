@@ -17,7 +17,7 @@
 | 自动重命名 | `automatic-rename off`、`allow-rename off` |
 | 退出/标题 | `set-titles off` |
 | 状态栏 | 可切换 profile（默认 `plain`）：minimal / plain / rainbarf / byobu / agent / `*+work`；见 §3 |
-| 剪贴板 | `set-clipboard off`，由脚本同时写 tmux buffer 和系统剪贴板 |
+| 剪贴板 | `set-clipboard off`，脚本同时写 tmux buffer 和系统剪贴板；`update-environment` 同步 `WAYLAND_DISPLAY`/`DISPLAY`，Wayland 工具失败自动回退 X11/WSL；`wl-copy` 使用默认 UTF-8 文本 MIME 以兼容 XWayland/xclip |
 | TPM | 未启用（按决策跳过） |
 
 ## 2. Hooks 与 agent-tracker 联动
@@ -173,8 +173,8 @@ set -g status-format[1] <status-format-normal.txt 内容>
 
 | 脚本 | 用途 |
 |---|---|
-| `copy_to_clipboard.sh` | copy-mode `y`：写 tmux buffer + 系统剪贴板（pbcopy/wl-copy/xclip/xsel/powershell.exe 自动选择） |
-| `paste_from_clipboard.sh` | root `C-y`：读系统剪贴板 → tmux buffer → `paste-buffer -p -d`（同样自动选择工具） |
+| `copy_to_clipboard.sh` | copy-mode `y`：写 tmux buffer + 系统剪贴板（按 `WAYLAND_DISPLAY`/`DISPLAY` 选择 wl-copy/xclip/xsel，失败自动回退 pbcopy/powershell.exe） |
+| `paste_from_clipboard.sh` | root `C-y`：读系统剪贴板 → tmux buffer → `paste-buffer -p -d`（按环境选择 pbpaste/wl-paste/xclip/xsel/powershell.exe，失败自动回退） |
 | `rename_session_prompt.sh` | prefix `.`：提示输入新 session label，调用 `session_manager.py rename` |
 | `new_session.sh` | prefix `n`：创建新 session，`session_manager.py ensure` 重新编号，切换过去 |
 | `toggle_orientation.sh` | prefix `Space`：在两个 pane 之间切换垂直/水平/平铺布局 |
@@ -260,7 +260,8 @@ move-window-to <N> 把当前 window 移到第 N 个 session 并切换
 ## 6. 剪贴板与 scratch
 
 - 复制：copy-mode `v` 开始选择，`y` 复制；同时写 tmux buffer 和系统剪贴板；
-- 粘贴：root `C-y`；优先 `pbpaste`/`wl-paste`/`xclip`/`xsel`/`powershell.exe`；
+- 粘贴：root `C-y`；按 `WAYLAND_DISPLAY`/`DISPLAY` 优先 `wl-*`/`xclip`/`xsel`，失败回退
+  `pbpaste`/`powershell.exe`；`update-environment` 包含 `WAYLAND_DISPLAY`/`DISPLAY`；
 - `set-clipboard off` 避免 tmux 直接接管 OSC52；脚本负责两种剪贴板；
 - scratch：root `M-/` 调 `agent tmux scratch --client ...`（见 agent-tracker.md）；
 - `watch_pane.sh`：`M-w` 打开/关闭；结束时设置 `@unread` 并尝试通知。

@@ -1,213 +1,176 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RED_C='\033[1;31m'
-GREEN_C='\033[1;32m'
-YELLOW_C='\033[1;33m'
-BLUE_C='\033[1;34m'
-MAGENTA_C='\033[1;35m'
-CYAN_C='\033[1;36m'
-WHITE_C='\033[1;37m'
-BLACK_C='\033[1;38m'
-NC='\033[0m'
+SETUP_REPO_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+export SETUP_REPO_ROOT
 
-cdir=$(
-    cd $(dirname $(realpath $0))
-    pwd
-)
-bakdir=$cdir/bak_$(date +%Y%m%d%H%M%S)
+source "$SETUP_REPO_ROOT/provision/lib/common.sh"
+source "$SETUP_REPO_ROOT/provision/lib/platform.sh"
+source "$SETUP_REPO_ROOT/provision/lib/cli.sh"
+source "$SETUP_REPO_ROOT/provision/lib/task.sh"
+source "$SETUP_REPO_ROOT/provision/lib/report.sh"
+source "$SETUP_REPO_ROOT/provision/lib/pkg.sh"
+source "$SETUP_REPO_ROOT/provision/lib/mirror.sh"
 
-bakup_if_exists() {
-    if [ -L $1 ] || [ -e $1 ]; then
-        mkdir -p $bakdir
-        mv $1 $bakdir
-    fi
-}
-
-# dst <- src
-setup() {
-    local src=""
-    local dst=""
-
-    if [ $# -eq 1 ]; then
-        src=$cdir/$1
-        dst=$HOME/$1
-    elif [ $# -eq 2 ]; then
-        src=$2
-        dst=$HOME/$1
-    else
-        return
-    fi
-
-    if [ -L $dst ] && [ $(readlink $dst) = $src ]; then
-        echo -e "${GREEN_C}[SETUP]${WHITE_C}Symbolic file is ready: $dst$NC"
-    else
-        bakup_if_exists $dst
-        mkdir -p $(dirname $dst)
-        echo -e "${GREEN_C}[SETUP]${CYAN_C}Create symbolic link: $dst -> $src$NC"
-        ln -s $src $dst
-    fi
-}
-
-# Install a tool manually
-manual_tool="${1:-}"
-if [ "$manual_tool" = "lazygit" ]; then
-    echo -e "${GREEN_C}[SETUP]${WHITE_C}Install tool manually: $manual_tool$NC"
-    LAZYGIT_VERSION=$(curl -ks "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | \grep -Po '"tag_name": *"v\K[^"]*')
-    LAZYGIT_ARCH=$(uname -m | sed -e 's/aarch64/arm64/')
-    curl -kLo $cdir/lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_${LAZYGIT_ARCH}.tar.gz"
-    tar xf $cdir/lazygit.tar.gz -C $cdir lazygit
-    install $cdir/lazygit -D -t ~/.local/bin
-    exit
-elif [ "$manual_tool" = "fzf" ]; then
-    echo -e "${GREEN_C}[SETUP]${WHITE_C}Install tool manually: $manual_tool$NC"
-    git clone --depth 1 https://github.com/junegunn/fzf.git $cdir/fzf
-    $cdir/fzf/install
-    exit
-elif [ "$manual_tool" = "ghostty" ]; then
-    /bin/bash -c "$(curl -kfsSL https://raw.githubusercontent.com/mkasberg/ghostty-ubuntu/HEAD/install.sh)"
-    exit
-elif [ x"$manual_tool" != x"" ]; then
-    echo -e "${GREEN_C}[SETUP]${RED_C}Unsupported tool name: $manual_tool$NC"
-    exit
-fi
-
-setup .setup $cdir
-
-setup .bashrc
-setup .npmrc
-setup .bash_alias
-setup .bash_func
-
-setup .inputrc
-setup .vimrc
-setup .fzfrc
-
-setup .gitconfig
-setup .gitprompt
-
-setup .tmux.conf
-setup tmux.sh
-
-setup .cargo/config.toml
-
-setup .codex/config.toml
-setup .codex/auth.json
-setup .codex/AGENTS.md
-setup .codex/notify.py
-
-setup .config/pip
-setup .config/opencode
-setup .config/agent-tracker
-setup .config/systemd/user/agent-tracker-server.service
-setup .config/ghostty
-setup .config/lazygit
-setup .config/zsh
-setup .config/fish
-setup .config/ranger
-setup .config/neofetch
-setup .config/yazi
-setup .config/starship.toml
-setup .config/starship-tmux.toml
-
-# -------------------- AGENT TRACKER -----------------
-# build tracker server/client/mcp/agent; requires Go
-# ---------------------------------------------------
-if command -v go >/dev/null 2>&1; then
-    echo -e "${GREEN_C}[SETUP]${CYAN_C}Build agent-tracker...$NC"
-    (cd "$cdir/.config/agent-tracker" && ./install.sh)
-else
-    echo -e "${YELLOW_C}Go is NOT installed; skip agent-tracker build$NC"
-fi
-
-if [ -x "$HOME/.config/agent-tracker/bin/tracker-server" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-    echo -e "${GREEN_C}[SETUP]${CYAN_C}Enable agent-tracker user service...$NC"
-    systemctl --user daemon-reload || true
-    systemctl --user enable --now agent-tracker-server.service || true
-fi
-
-# -------------------- NERDFONT ---------------------
-# install nerdfont/source code pro
-# ---------------------------------------------------
-echo -e "${GREEN_C}[SETUP]${CYAN_C}Install nerdfont...$NC"
-$cdir/nerdfont/install.sh
-
-# -------------------- HOMEBREW ---------------------
-# install homebrew
-# /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-# ---------------------------------------------------
-if ! command -v brew >/dev/null 2>&1; then
-    echo -e "${GREEN_C}[SETUP]${CYAN_C}Install homebrew...$NC"
-    /bin/bash -c "$(curl -kfsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-fi
-
-# -------------------- RUST TOOLS -------------------
-# install rustup & cargo
-# curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-# curl --proto '=https' --tlsv1.2 -sSf https://rsproxy.cn/rustup-init.sh | sh
-# ---------------------------------------------------
-install_rust_tools() {
-    rust_tools="bat eza ripgrep fd-find du-dust bottom git-delta watchexec-cli \
-    hyperfine starship tealdeer hexyl zoxide tree-sitter-cli \
-    jaq procs just cargo-edit cargo-watch"
-
-    echo -e "${GREEN_C}[SETUP]${CYAN_C}Install RUST tools...$NC"
-    for tool in $rust_tools; do
-        if cargo install --list | grep -q "^$tool v"; then
-            echo -e "${GREEN_C}[SETUP]${WHITE_C}RUST tool is ready: $tool$NC"
-        else
-            echo -e "${GREEN_C}[SETUP]${CYAN_C}Install $tool...$NC"
-            cargo install --locked $tool
-        fi
+if [[ -d "$SETUP_REPO_ROOT/provision/tasks" ]]; then
+    for task_file in "$SETUP_REPO_ROOT"/provision/tasks/*.sh; do
+        [[ -r "$task_file" ]] && source "$task_file"
     done
+fi
+
+setup_cleanup() {
+    if declare -F setup_ui_cleanup >/dev/null 2>&1; then setup_ui_cleanup; fi
+    if declare -F setup_sudo_keepalive_stop >/dev/null 2>&1; then setup_sudo_keepalive_stop; fi
+    if declare -F _task_timer_stop >/dev/null 2>&1; then _task_timer_stop; fi
 }
 
-if command -v cargo >/dev/null 2>&1; then
-    install_rust_tools
-else
-    echo -e "${GREEN_C}[SETUP]${CYAN_C}Install RUST environment...$NC"
-    curl --proto '=https' --tlsv1.2 -sSf https://rsproxy.cn/rustup-init.sh | sh
+setup_main() {
+    local raw_args="$*"
+    setup_parse_args "$@" || return $?
 
-    install_rust_tools
-fi
-
-# -------------------- LAZYGIT ----------------------
-# install fzf (written in Golang)
-# git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
-# ~/.fzf/install
-# ---------------------------------------------------
-if command -v fzf >/dev/null 2>&1; then
-    echo -e "${GREEN_C}[SETUP]${WHITE_C}Tool is ready: fzf$NC"
-else
-    if command -v brew >/dev/null 2>&1; then
-        echo -e "${GREEN_C}[SETUP]${CYAN_C}Install fzf...$NC"
-        brew install fzf
-    else
-        echo -e "${GREEN_C}[SETUP]${YELLOW_C}FZF is NOT installed!$NC"
+    if [[ "${SETUP_SHOW_HELP:-0}" == "1" ]]; then
+        setup_usage
+        return 0
     fi
-fi
 
-# -------------------- LAZYGIT ----------------------
-# install nerdfont/source code pro
-# Lazygit: https://github.com/jesseduffield/lazygit (written in Golang)
-# LAZYGIT_VERSION=$(curl -s "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | \grep -Po '"tag_name": *"v\K[^"]*')
-# LAZYGIT_ARCH=$(uname -m | sed -e 's/aarch64/arm64/')
-# curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_${LAZYGIT_ARCH}.tar.gz"
-# tar xf lazygit.tar.gz lazygit
-# sudo install lazygit -D -t /usr/local/bin/
-# ---------------------------------------------------
-if command -v lazygit >/dev/null 2>&1; then
-    echo -e "${GREEN_C}[SETUP]${WHITE_C}Tool is ready: lazygit$NC"
-else
-    if command -v brew >/dev/null 2>&1; then
-        echo -e "${GREEN_C}[SETUP]${CYAN_C}Install lazygit...$NC"
-        brew install lazygit
-    else
-        echo -e "${GREEN_C}[SETUP]${YELLOW_C}Lazygit is NOT installed!$NC"
+    SETUP_START_EPOCH="$(date +%s)"
+    export SETUP_START_EPOCH
+
+    if [[ -r "$SETUP_CONFIG_DIR/env.sh" ]]; then
+        # shellcheck disable=SC1091
+        source "$SETUP_CONFIG_DIR/env.sh" || true
     fi
+    setup_activate_toolchains
+
+    platform_detect
+    platform_require_supported || return 2
+
+    if [[ "${SETUP_LIST_GROUPS:-0}" == "1" ]]; then
+        local id group
+        local -A seen=()
+        for id in "${TASK_IDS[@]}"; do
+            group="${TASK_GROUP[$id]:-}"
+            [[ -n "$group" ]] || continue
+            if [[ -z "${seen[$group]+x}" ]]; then
+                seen["$group"]=1
+                local mode="optional" default_flag=0 any_default=0
+                local t
+                for t in "${TASK_IDS[@]}"; do
+                    if [[ "${TASK_GROUP[$t]:-}" == "$group" && "${TASK_DEFAULT[$t]:-1}" == "1" ]]; then
+                        any_default=1
+                    fi
+                done
+                [[ "$any_default" == "1" ]] && mode="default"
+                printf '%-16s mode=%-8s default=%s\n' "$group" "$mode" "$any_default"
+            fi
+        done
+        return 0
+    fi
+    if [[ "${SETUP_LIST_TOOLS:-0}" == "1" ]]; then
+        local manifest="$SETUP_REPO_ROOT/provision/manifests/tools.tsv"
+        if [[ -r "$manifest" ]]; then
+            local id group default required prefs selector verify_cmd wsl desktop note
+            while IFS=$'\t' read -r id group default required prefs selector verify_cmd wsl desktop note; do
+                [[ -z "$id" || "$id" == \#* ]] && continue
+                printf '%-18s group=%-14s default=%s required=%s providers=%s selector=%s verify=%s\n' \
+                    "$id" "$group" "$default" "$required" "$prefs" "$selector" "$verify_cmd"
+            done < "$manifest"
+        else
+            printf 'No tool manifest: %s\n' "$manifest"
+        fi
+        return 0
+    fi
+    if [[ "${SETUP_LIST_SKILLS:-0}" == "1" ]]; then
+        local manifest="$SETUP_REPO_ROOT/provision/manifests/skills.tsv"
+        if [[ -r "$manifest" ]]; then
+            local id scope source default required description
+            while IFS=$'\t' read -r id scope source default required description; do
+                [[ -z "$id" || "$id" == \#* ]] && continue
+                printf '%-18s scope=%-10s default=%s required=%s source=%s desc=%s\n' \
+                    "$id" "$scope" "$default" "$required" "$source" "$description"
+            done < "$manifest"
+        else
+            printf 'No skills manifest: %s\n' "$manifest"
+        fi
+        return 0
+    fi
+
+    local run_start="$SETUP_START_EPOCH"
+    local run_ts="$(date +%Y%m%d-%H%M%S)"
+    if [[ "${SETUP_DRY_RUN:-0}" != "1" ]]; then
+        mkdir -p "$SETUP_STATE_DIR/logs" "$SETUP_STATE_DIR/reports" 2>/dev/null || true
+        SETUP_LOG_FILE="$SETUP_STATE_DIR/logs/${run_ts}.log"
+        export SETUP_LOG_FILE
+        : > "$SETUP_LOG_FILE" 2>/dev/null || true
+    else
+        SETUP_LOG_FILE=""
+        export SETUP_LOG_FILE
+    fi
+
+    setup_ui_init
+    trap 'setup_cleanup' EXIT
+    _setup_log_raw "START" "args=${raw_args:-<none>} cwd=$PWD user=$(id -un 2>/dev/null || echo "${USER:-unknown}") host=$(hostname 2>/dev/null || echo unknown) pid=$$"
+    setup_log_info "Starting provisioning: mode=${SETUP_MODE} mirror=${SETUP_MIRROR} only=${SETUP_ONLY:-<default>} skip=${SETUP_SKIP:-<none>}"
+    setup_ui_render
+
+    setup_sudo_prime
+
+    report_init
+    if ! task_run_selected; then
+        _setup_log_raw "END" "exit_code=2 elapsed=$(setup_elapsed_hms) ($(setup_elapsed_seconds)s)"
+        if [[ -n "${SETUP_LOG_FILE:-}" ]]; then
+            cp -f "$SETUP_LOG_FILE" "$SETUP_STATE_DIR/logs/latest.log" 2>/dev/null || true
+        fi
+        setup_cleanup
+        return 2
+    fi
+
+    SETUP_DURATION_SECONDS=$(( $(date +%s) - run_start ))
+    export SETUP_DURATION_SECONDS
+    local rc=0
+    report_exit_code || rc=$?
+    SETUP_EXIT_CODE="$rc"
+    export SETUP_EXIT_CODE
+
+    if [[ "${SETUP_DRY_RUN:-0}" == "1" ]]; then
+        setup_ui_cleanup
+        report_print
+        if [[ "${SETUP_REPORT_JSON:-}" == "-" ]]; then
+            report_json_write -
+        fi
+        setup_cleanup
+        return 0
+    fi
+
+    local report_path latest_path=""
+    if [[ -n "${SETUP_REPORT_JSON:-}" ]]; then
+        report_path="$SETUP_REPORT_JSON"
+    else
+        report_path="$SETUP_STATE_DIR/reports/${run_ts}.txt"
+        latest_path="$SETUP_STATE_DIR/reports/latest.txt"
+    fi
+    SETUP_REPORT_WRITTEN_PATH="$report_path"
+    export SETUP_REPORT_WRITTEN_PATH
+    mkdir -p "$(dirname "$report_path")" 2>/dev/null || true
+    if [[ -n "${SETUP_REPORT_JSON:-}" ]]; then
+        report_json_write "$report_path" || { setup_cleanup; return 1; }
+    else
+        SETUP_REPORT_PLAIN=1 report_print > "$report_path" || { setup_cleanup; return 1; }
+        cp -f "$report_path" "$latest_path" 2>/dev/null || true
+        rm -f "$SETUP_STATE_DIR/reports/latest.json" 2>/dev/null || true
+    fi
+
+    setup_ui_cleanup
+    report_print
+    if [[ -n "${SETUP_LOG_FILE:-}" ]]; then
+        SETUP_REPORT_PLAIN=1 report_print >> "$SETUP_LOG_FILE"
+        _setup_log_raw "END" "exit_code=$rc elapsed=$(setup_elapsed_hms) ($(setup_elapsed_seconds)s) report=${SETUP_REPORT_WRITTEN_PATH:-none}"
+        cp -f "$SETUP_LOG_FILE" "$SETUP_STATE_DIR/logs/latest.log" 2>/dev/null || true
+    fi
+    setup_cleanup
+    return "$rc"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    setup_main "$@"
 fi
-
-# Ghostty: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/mkasberg/ghostty-ubuntu/HEAD/install.sh)"
-
-# install Z: deprecated, replaced by zoxide
-# git clone https://github.com/rupa/z.git

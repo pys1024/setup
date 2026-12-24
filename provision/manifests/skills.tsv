@@ -1,0 +1,2 @@
+# id	scope	source	default	required	description
+update-commit	opencode	.config/opencode/skills/update-commit	1	1	Update HEAD commit message from real diff (amend only, preserve trailers)

@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/lib.sh"
+source "$PROJECT_ROOT/provision/lib/common.sh"
+
+WORK="$TEST_TMP/work"
+mkdir -p "$WORK"
+export SETUP_BACKUP_DIR="$TEST_TMP/backup"
+export SETUP_CACHE_DIR="$TEST_TMP/cache"
+export SETUP_STATE_BACKUP_DIR="$TEST_TMP/state-backup"
+assert_eq "$SETUP_STATE_BACKUP_DIR" "$(_backup_root_for_path /etc/apt/sources.list)" "system backup root is state dir"
+assert_eq "$SETUP_BACKUP_DIR" "$(_backup_root_for_path "$HOME/.npmrc")" "user backup root is repo bak dir"
+
+# write_if_changed: create, mode, unchanged returns 1 without new backup
+F="$WORK/conf.txt"
+rc=0
+printf 'hello\n' | write_if_changed "$F" 0640 || rc=$?
+assert_status 0 "$rc" "write_if_changed create"
+assert_eq "hello" "$(cat "$F")" "content"
+assert_eq "640" "$(stat -c '%a' "$F")" "mode"
+rc=0
+printf 'hello\n' | write_if_changed "$F" 0640 || rc=$?
+assert_status 1 "$rc" "unchanged returns 1"
+[[ ! -e "$SETUP_BACKUP_DIR" ]] || fail "unchanged created backup dir"
+
+# changed existing file backs up old content
+printf 'world\n' | write_if_changed "$F" 0644 || fail "write_if_changed update"
+assert_eq "world" "$(cat "$F")" "updated content"
+find "$SETUP_BACKUP_DIR" -type f | grep -q 'conf.txt' || fail "backup missing"
+backup_file="$(find "$SETUP_BACKUP_DIR" -type f -name conf.txt | head -n1)"
+assert_eq "hello" "$(cat "$backup_file")" "backup content"
+backup_count_before="$(find "$SETUP_BACKUP_DIR" -type f | wc -l)"
+rc=0
+printf 'world\n' | write_if_changed "$F" 0644 || rc=$?
+assert_status 1 "$rc" "second unchanged"
+assert_eq "$backup_count_before" "$(find "$SETUP_BACKUP_DIR" -type f | wc -l)" "no extra backup on unchanged"
+
+# ensure_managed_block: append, idempotent, replace, preserve other lines
+MF="$WORK/managed.conf"
+printf 'user-line=1\n' > "$MF"
+SNIP="$WORK/snippet.txt"
+printf 'alpha=1\nbeta=2\n' > "$SNIP"
+ensure_managed_block "$MF" test "$SNIP" || fail "managed block create"
+assert_contains "$(cat "$MF")" "# >>> setup:test >>>" "marker begin"
+assert_contains "$(cat "$MF")" "alpha=1" "snippet content"
+assert_contains "$(cat "$MF")" "user-line=1" "preserve non-managed"
+assert_eq "1" "$LAST_MANAGED_BLOCK_CHANGED" "changed flag 1"
+ensure_managed_block "$MF" test "$SNIP" || fail "managed block idempotent"
+assert_eq "0" "$LAST_MANAGED_BLOCK_CHANGED" "changed flag 0"
+printf 'alpha=9\n' > "$SNIP"
+ensure_managed_block "$MF" test "$SNIP" || fail "managed block replace"
+assert_eq "1" "$LAST_MANAGED_BLOCK_CHANGED" "replace changed flag"
+assert_contains "$(cat "$MF")" "alpha=9" "replaced content"
+[[ "$(grep -c '# >>> setup:test >>>' "$MF")" -eq 1 ]] || fail "block duplicated"
+
+# download_cached: uses mock curl once, then reuses cache
+CURL_LOG="$TEST_TMP/curl.log"
+: > "$CURL_LOG"
+export CURL_LOG
+mock_cmd curl <<'EOF'
+#!/usr/bin/env bash
+out=""; url=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    --connect-timeout|--max-time) shift 2 ;;
+    -fL) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+printf '%s\n' "$url" >> "$CURL_LOG"
+printf 'downloaded-body\n' > "$out"
+EOF
+path="$(download_cached "https://example.test/file.bin" "file.bin")" || fail "download_cached"
+[[ -f "$path" ]] || fail "download missing"
+assert_eq "downloaded-body" "$(cat "$path")" "download content"
+assert_eq "1" "$(grep -c 'https://example.test/file.bin' "$CURL_LOG")" "curl called once"
+path2="$(download_cached "https://example.test/file.bin" "file.bin")" || fail "download cache reuse"
+assert_eq "$path" "$path2" "same cache path"
+assert_eq "1" "$(grep -c 'https://example.test/file.bin' "$CURL_LOG")" "curl not called again"
+
+# dead local proxy (8118 open/refusing) falls back to direct with proxy env cleared
+port_tcp_open() {
+    [[ "$1" == "127.0.0.1" && "$2" == "8118" ]]
+}
+CURL_LOG="$TEST_TMP/curl-fallback.log"
+: > "$CURL_LOG"
+export CURL_LOG
+mock_cmd curl <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$CURL_LOG"
+url=""
+for arg in "$@"; do
+    case "$arg" in
+        -*) ;;
+        *) url="$arg" ;;
+    esac
+done
+if [[ -n "${http_proxy:-}" ]]; then
+    exit 7
+fi
+printf 'direct-body'
+EOF
+body="$(setup_curl_fetch "https://example.test/direct")" || fail "dead proxy direct fallback failed"
+assert_eq "direct-body" "$body" "direct fallback body"
+assert_eq "2" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "proxy attempt then direct"
+port_tcp_open() { return 1; }
+direct_env="$(http_proxy=http://127.0.0.1:8118 setup_run_network env)"
+[[ "$direct_env" != *"http_proxy="* && "$direct_env" != *"https_proxy="* ]] || fail "direct mode leaks inherited proxy env"
+
+# checksum failure returns nonzero
+rc=0
+set +e
+download_cached "https://example.test/file2.bin" "file2.bin" "deadbeef" >/dev/null 2>&1
+rc=$?
+set -e
+assert_status 1 "$rc" "checksum mismatch"
+
+# detailed action/command logging
+DETAIL_LOG="$TEST_TMP/detail.log"
+: > "$DETAIL_LOG"
+SETUP_LOG_FILE="$DETAIL_LOG"
+SETUP_CURRENT_TASK="demo"
+setup_log_action "performed demo action"
+setup_exec_logged "demo: " true
+log="$(cat "$DETAIL_LOG")"
+assert_contains "$log" "[ACTION]" "action category"
+assert_contains "$log" "[task=demo]" "task context in log"
+assert_contains "$log" "performed demo action" "action message"
+assert_contains "$log" "[CMD]" "command category"
+assert_contains "$log" "demo: true" "command display"
+assert_contains "$log" "exit=0 duration=" "command result"
+SETUP_CURRENT_TASK=""
+SETUP_LOG_FILE=""
+
+# command output capture preserves stdout and logs both streams
+CAP_LOG="$TEST_TMP/capture.log"
+: > "$CAP_LOG"
+SETUP_LOG_FILE="$CAP_LOG"
+rc=0
+cap_out="$(setup_exec_logged "cap: " bash -c 'echo stdout-line; echo stderr-line >&2; exit 3' 2>/dev/null)" || rc=$?
+assert_status 3 "$rc" "captured command exit status"
+assert_eq "stdout-line" "$cap_out" "captured stdout preserved"
+cap_log="$(cat "$CAP_LOG")"
+assert_contains "$cap_log" "stdout-line" "command stdout logged"
+assert_contains "$cap_log" "stderr-line" "command stderr logged"
+assert_contains "$cap_log" "exit=3 duration=" "command exit logged"
+SETUP_LOG_FILE=""
+
+# short display status names
+assert_eq "SKIP_DEP" "$(setup_status_display SKIPPED_DEP_MISSING)" "short skip dep"
+assert_eq "SKIP_UNSUP" "$(setup_status_display SKIPPED_UNSUPPORTED)" "short skip unsupported"
+assert_eq "USER_ACTION" "$(setup_status_display NEEDS_USER_ACTION)" "short user action"
+assert_eq "UPDATE" "$(setup_status_display UPDATE_AVAILABLE)" "short update available"
+
+# progress/color/elapsed helpers
+assert_eq "01:01:01" "$(setup_format_duration 3661)" "format duration hours"
+line="$(SETUP_FORCE_COLOR=1 SETUP_START_EPOCH="$(date +%s)" setup_progress_line STEP 2 4 system system "installing demo")"
+assert_contains "$line" "2/4 (50%)" "progress fraction"
+assert_contains "$line" "installing demo" "progress detail"
+assert_contains "$line" $'\033[1;36m' "progress colored"
+assert_contains "$(SETUP_FORCE_COLOR=1 setup_color yellow)" $'\033[1;33m' "yellow color"
+cached_color="$(SETUP_STDOUT_TTY=1 setup_color green)"
+assert_contains "$cached_color" $'\033[1;32m' "cached tty color works in command substitution"
+assert_contains "$(SETUP_FORCE_COLOR=1 setup_log_warn "warn demo" 2>&1)" $'\033[1;33m' "warning yellow"
+
+# sudo: prime once, keepalive, and never prompt again after failed auth
+SUDO_LOG="$TEST_TMP/sudo.log"
+: > "$SUDO_LOG"
+export SUDO_LOG
+export SETUP_SUDO_MOCK_FAIL=0
+mock_cmd sudo <<'EOF'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >> "$SUDO_LOG"
+if [[ "${SETUP_SUDO_MOCK_FAIL:-0}" == "1" ]]; then
+    exit 1
+fi
+while [[ "${1:-}" == -* ]]; do
+    shift
+done
+exec "$@"
+EOF
+SETUP_DRY_RUN=0
+IS_ROOT=0
+HAS_SUDO=1
+SETUP_NON_INTERACTIVE=1
+SETUP_SUDO_PRIMED=""
+setup_sudo_prime
+assert_eq "1" "$SETUP_SUDO_PRIMED" "sudo prime non-interactive success"
+[[ -n "${SETUP_SUDO_KEEPALIVE_PID:-}" ]] || fail "sudo keepalive not started"
+setup_sudo_keepalive_stop
+: > "$SUDO_LOG"
+run_root true
+assert_contains "$(cat "$SUDO_LOG")" "sudo -n true" "run_root uses primed non-interactive sudo"
+SETUP_SUDO_MOCK_FAIL=1
+SETUP_SUDO_PRIMED=""
+setup_sudo_prime
+assert_eq "0" "$SETUP_SUDO_PRIMED" "sudo prime failure recorded"
+: > "$SUDO_LOG"
+rc=0
+set +e
+run_root true >/dev/null 2>&1
+rc=$?
+set -e
+assert_status 1 "$rc" "run_root fails after failed sudo prime"
+assert_eq "0" "$(wc -l < "$SUDO_LOG" | tr -d ' ')" "run_root does not prompt again after failed prime"
+SETUP_DRY_RUN=1
+SETUP_SUDO_PRIMED=""
+setup_sudo_prime
+assert_eq "" "$SETUP_SUDO_PRIMED" "sudo prime skipped in dry-run"
+SETUP_DRY_RUN=0
+SETUP_SUDO_MOCK_FAIL=0
+
+echo "PASS test_helpers"

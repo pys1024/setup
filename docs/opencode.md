@@ -12,6 +12,7 @@
 ├── AGENTS.md                   # 全局规则（所有会话生效）
 ├── agents/update-commit-agent.md
 ├── commands/update-commit.md
+├── skills/update-commit/SKILL.md  # 全局 skill（~/.config/opencode/skills）
 ├── plugins/agent-tracker/
 │   ├── server.ts               # 服务端插件
 │   └── tui.ts                  # TUI bridge
@@ -38,11 +39,12 @@
 
 ```jsonc
 "permissions": [
-  { "action": "external_directory", "resource": "*", "effect": "ask" }
+  { "action": "external_directory", "resource": "*", "effect": "allow" }
 ]
 ```
 
-外部目录访问需要确认。其他权限按 OpenCode 默认/插件行为。
+外部目录访问默认直接允许，不弹确认（`external_directory` / `read` / `edit` 按路径规则
+匹配；如需恢复确认，可改为 `ask`）。其他权限按 OpenCode 默认/插件行为。
 
 ### 2.3 MCP
 
@@ -156,7 +158,28 @@ agent-tracker 插件用 `finish_task -quiet` 避免重复通知。
 - 跳过子 session；event id 去重；注册文件重试；
 - `AGENT_TRACKER_DEBUG=1` 写 `/tmp/agent-tracker-plugin.log`。
 
-## 7. Agents 与 Commands
+## 7. Global Skills、Agents 与 Commands
+
+### 全局 skills 管理
+
+- OpenCode 全局 skill 目录：`~/.config/opencode/skills`（本仓库
+  `.config/opencode/skills` 经 `~/.config/opencode` 软链全局可用）；
+- 仓库维护 skill 清单 `provision/manifests/skills.tsv`，每行包含
+  `id/scope/source/default/required/description`；`setup.sh` 的默认分组 `skills`
+  读取清单，校验每个 skill 的 `SKILL.md`（frontmatter 需有 `name` 与
+  `description`），并在目标缺失时把仓库源目录软链/安装到
+  `~/.config/opencode/skills/<id>`；
+- 当前清单只有 `update-commit`：
+  - 源文件：`.config/opencode/skills/update-commit/SKILL.md`；
+  - 全局安装路径：`~/.config/opencode/skills/update-commit/SKILL.md`；
+  - 功能：根据 HEAD 真实改动更新提交说明，只 amend message、保留 `Change-Id`
+    等 trailer，与 `/update-commit` command/subagent 互补；
+- 新增 skill 时：在 `.config/opencode/skills/<id>/SKILL.md` 写 frontmatter
+  `name`/`description` 与说明，在 `provision/manifests/skills.tsv` 加一行，运行
+  `./setup.sh --only skills`（或默认 `./setup.sh`）即可全局安装；完整步骤见
+  [`development.md`](./development.md#31-新增一个全局-opencode-skill)；
+- 查看清单：`./setup.sh --allow-unsupported --list-skills`；报告 Tools 表显示
+  `skill:<id>` 状态/路径。
 
 ### `update-commit-agent`
 

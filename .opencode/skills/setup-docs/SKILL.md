@@ -5,13 +5,14 @@ description: Use when changing this repository's configs, scripts, features, com
 
 # Setup Docs Maintenance
 
-Read `docs/maintenance.md` first. The repository rule is: **documentation is
-part of every change and must be updated in the same turn**.
+Read `docs/development.md` and `docs/maintenance.md` first. The repository rule is:
+**documentation is part of every change and must be updated in the same turn**.
 
 ## Workflow
 
-1. Identify the change area and map it to docs using the table in
-   `docs/maintenance.md` (also in root `AGENTS.md`).
+1. For implementation/extensions (new skill/tool/task/dotfile), follow
+   `docs/development.md`; identify the change area and map it to docs using the
+   table in `docs/maintenance.md` (also in root `AGENTS.md`).
 2. Read the target docs page(s) before editing.
 3. Update the docs to describe the current behavior, including:
    - what the feature/tool does and its principle;

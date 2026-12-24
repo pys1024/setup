@@ -22,7 +22,7 @@ mt     [alias]              neomutt
 r      [alias]              echo \$RANGER_LEVEL
 pu     [alias]              python3 -m pudb
 ra     [alias]              ranger
-s      [alias]              neofetch
+s      [alias]              fastfetch
 g      [alias]              onefetch
 sra    [alias]              sudo -E ranger
 sudo   [alias]              sudo -E

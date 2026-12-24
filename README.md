@@ -1,33 +1,50 @@
 # setup
 
-Linux development environment setup: dotfiles, shell/tmux/editor configs, and
-agent tooling (OpenCode / Codex / agent-tracker).
+Linux development environment provisioning: dotfiles, shell/tmux/editor configs,
+mirrors, proxy chain, language toolchains, CLI tools, and agent tooling
+(OpenCode / Codex / agent-tracker).
 
 ## Install
 
 ```bash
 git clone <this-repo> ~/setup
 cd ~/setup
-./setup.sh
+./setup.sh --check      # read-only environment status report, writes nothing
+./setup.sh              # ensure: skip satisfied, install missing
+./setup.sh --update     # upgrade managed tools/packages/toolchains
+./setup.sh --dry-run    # plan/report only, writes nothing
+./setup.sh --only system,node,rust
+./setup.sh --include-optional
 ```
 
-`setup.sh` is idempotent:
+All options support short and long forms (for example `-c/--check`, `-u/--update`,
+`-d/--dry-run`, `-o/--only`, `-s/--skip`; see `./setup.sh -h`). `setup.sh` is an
+idempotent provisioning entry point for Ubuntu 22.04/24.04/26.04 and WSL Ubuntu:
 
-- backs up existing targets to `bak_<timestamp>/`;
-- symlinks dotfiles into `$HOME` and `.config/*` into `~/.config`;
-- installs Nerd Fonts, Homebrew (if missing), Rust CLI tools, fzf, lazygit;
-- builds `agent-tracker` and enables its systemd user service;
-- links the Codex MCP/notify/AGENTS files.
+- groups/tasks with dependency-aware `--only/--skip`, default vs optional groups;
+- apt base/system packages via `aptitude`; CLI tools prefer Linuxbrew (no duplicate
+  apt/brew ownership); Node via nvm, Rust via rustup, Go >=1.25.1, Python, OpenJDK;
+- domestic mirrors: apt/pip/npm/cargo/rustup/Homebrew/Go (`--mirror cn|official|keep|auto`);
+- proxy chain: Clash Verge Rev + proxychains4 + privoxy on Ubuntu desktop; WSL uses
+  Windows host Clash and only configures privoxy/proxychains4;
+- `--check/--status` read-only status report, `--dry-run` plan; backups, colored console +
+  human-readable text report and detailed log (with command output) under
+  `~/.local/state/setup/`; optional explicit `--report-json <path>` export;
+  exit code 3 waits for user action (secrets/GUI/manual steps) and reruns automatically;
+- dotfiles symlinks + local generated configs (`~/.config/setup/env.sh`, secrets.env);
+- builds `agent-tracker` when stale and enables its systemd user service when available.
 
-Requirements: Linux, bash, git, curl, tmux, Go (for agent-tracker), and a
-working Go module proxy (`https://goproxy.cn,direct` is used by default for
-`agent-tracker`).
+Requirements: Ubuntu (or WSL Ubuntu), bash, curl, git, sudo; systemd optional.
+Full inventory: [`docs/environment-inventory.md`](docs/environment-inventory.md).
+Design/decisions: [`docs/provisioning-design-2026-12-23.md`](docs/provisioning-design-2026-12-23.md).
 
 ## Repository layout
 
 ```text
 setup/
-├── setup.sh                    # install / symlink entry point
+├── setup.sh                    # thin provisioning entry point
+├── provision/                  # lib/tasks/manifests/templates
+├── tests/provision/            # unit tests + Docker matrix script
 ├── .bashrc .bash_alias .bash_func
 ├── .tmux.conf                  # tmux config
 ├── tmux/
@@ -98,8 +115,12 @@ orphans on pane exit / tmux server restart.
 [`AGENTS.md`](./AGENTS.md)，OpenCode 项目 skill 见
 [`.opencode/skills/setup-docs/SKILL.md`](./.opencode/skills/setup-docs/SKILL.md)。
 
+- [Agent 快速开发/扩展指南](./docs/development.md)
 - [架构与原理](./docs/architecture.md)
 - [安装与部署](./docs/installation.md)
+- [环境支持总清单（Inventory）](./docs/environment-inventory.md)
+- [Provisioning 设计（已确认）](./docs/provisioning-design-2026-12-23.md)
+- [Provisioning 实现计划](./docs/superpowers/plans/2026-12-23-linux-provisioning.md)
 - [Shell（bash/zsh/fish）](./docs/shell.md)
 - [tmux](./docs/tmux.md)
 - [快捷键总表](./docs/keybindings.md)

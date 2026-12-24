@@ -14,14 +14,15 @@
 
 | 改动区域 | 需要更新的文档 |
 |---|---|
-| 安装、软链、systemd、`setup.sh` | `docs/installation.md` |
+| 安装、软链、systemd、`setup.sh`、provisioning | `docs/installation.md`、`docs/environment-inventory.md` |
+| 扩展仓库（新增工具/skill/task/dotfile/配置）、Agent 快速上手 | `docs/development.md` 及对应功能页 |
 | 总体架构、数据流、安全模型 | `docs/architecture.md` |
 | bash/zsh/fish、别名、函数、prompt、git、fzf | `docs/shell.md` |
 | tmux 配置、脚本、hooks、状态栏、会话管理 | `docs/tmux.md`、`docs/keybindings.md` |
 | agent-tracker 服务/CLI/MCP/palette/goals/todos/通知 | `docs/agent-tracker.md`、`docs/goals-todos.md` |
-| OpenCode 配置、插件、agent/command、notifier | `docs/opencode.md` |
+| OpenCode 配置、插件、agent/command、global skills、notifier | `docs/opencode.md` |
 | Codex 配置、MCP、notify、AGENTS | `docs/codex.md` |
-| Ghostty、Yazi、Ranger、Neofetch、Starship、Lazygit、字体、Sublime、镜像 | `docs/tools.md` |
+| Ghostty、Yazi、Ranger、Fastfetch、Starship、Lazygit、字体、Sublime、镜像 | `docs/tools.md` |
 | 任意快捷键 | `docs/keybindings.md` 及所属页面 |
 | 常见故障与诊断 | `docs/troubleshooting.md` |
 | 文档结构/维护规则 | `docs/maintenance.md` |
@@ -30,7 +31,7 @@
 
 ## 每次改动的最小流程
 
-1. 先读 `docs/maintenance.md` 和要修改的文档页。
+1. 先读 `docs/development.md`、`docs/maintenance.md` 和要修改的文档页。
 2. 把文档更新为**当前真实状态**，不要只追加“本次改了什么”。
 3. 新增/删除文档时更新 `docs/README.md`。
 4. 快捷键变化时更新 `docs/keybindings.md` 和对应功能页。

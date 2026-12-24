@@ -1,0 +1,37 @@
+# package	group	required	condition	note
+build-essential	system	1	-	compiler and make
+libssl-dev	system	1	-	OpenSSL headers
+zlib1g-dev	system	1	-	zlib headers
+libffi-dev	system	1	-	libffi headers
+libreadline-dev	system	1	-	readline headers
+libsqlite3-dev	system	1	-	SQLite headers
+libbz2-dev	system	1	-	bzip2 headers
+liblzma-dev	system	1	-	xz/lzma headers
+tk-dev	system	1	-	Tk headers
+libncurses-dev	system	1	-	ncurses headers
+git	system	1	-	git
+curl	system	1	-	curl
+wget	system	1	-	wget
+ca-certificates	system	1	-	TLS certificates
+gnupg	system	1	-	gpg
+lsb-release	system	1	-	LSB release info
+software-properties-common	system	1	-	apt repository helpers
+unzip	system	1	-	unzip
+zip	system	1	-	zip
+tar	system	1	-	tar
+xz-utils	system	1	-	xz utilities
+file	system	1	-	file utility
+procps	system	1	-	process utilities
+locales	system	1	-	locales
+pkg-config	system	1	-	pkg-config
+fontconfig	system	1	-	fontconfig
+aptitude	system	1	-	aptitude package manager
+proxychains4	system	1	-	proxychains4
+privoxy	system	1	-	privoxy HTTP proxy
+libnotify-bin	system	1	-	notify-send
+xclip	system	1	-	X11 clipboard
+wl-clipboard	system	1	-	Wayland clipboard
+python3	system	1	-	Python 3
+python3-pip	system	1	-	pip
+python3-venv	system	1	-	venv
+python3-dev	system	1	-	Python development headers

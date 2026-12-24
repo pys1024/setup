@@ -1,0 +1,53 @@
+# id	group	default	required	provider_prefs	selector	verify_cmd	wsl	desktop	note
+tmux	cli	1	1	brew,apt	tmux	tmux	ok	ok	tmux
+vim	cli	1	1	brew,apt	vim	vim	ok	ok	vim
+neovim	cli	1	1	brew,apt	neovim	nvim	ok	ok	neovim
+htop	cli	1	1	brew,apt	htop	htop	ok	ok	htop
+jq	cli	1	1	brew,apt	jq	jq	ok	ok	jq
+fzf	cli	1	1	brew,apt	fzf	fzf	ok	ok	fzf
+lazygit	cli	1	1	brew	lazygit	lazygit	ok	ok	lazygit
+yq	cli	1	1	brew	yq	yq	ok	ok	yq
+rainbarf	cli	1	1	brew	rainbarf	rainbarf	ok	ok	rainbarf
+byobu	cli	1	1	brew,apt	byobu	byobu	ok	ok	byobu
+yazi	cli	1	1	brew	yazi	yazi	ok	ok	yazi
+ranger	cli	1	1	brew,apt	ranger	ranger	ok	ok	ranger
+fastfetch	cli	1	1	brew,apt	fastfetch	fastfetch	ok	ok	fastfetch
+taplo	cli	1	1	brew	taplo	taplo	ok	ok	taplo
+bat	cli	1	1	brew,cargo	bat	bat	ok	ok	bat
+eza	cli	1	1	brew,cargo	eza	eza	ok	ok	eza
+ripgrep	cli	1	1	brew,cargo	ripgrep	rg	ok	ok	ripgrep
+fd	cli	1	1	brew,cargo	fd	fd	ok	ok	fd
+dust	cli	1	1	brew,cargo	dust	dust	ok	ok	dust
+bottom	cli	1	1	brew,cargo	bottom	btm	ok	ok	bottom
+delta	cli	1	1	brew,cargo	git-delta	delta	ok	ok	git-delta
+watchexec	cli	1	1	brew,cargo	watchexec	watchexec	ok	ok	watchexec
+hyperfine	cli	1	1	brew,cargo	hyperfine	hyperfine	ok	ok	hyperfine
+starship	cli	1	1	brew,cargo	starship	starship	ok	ok	starship
+tealdeer	cli	1	1	brew,cargo	tealdeer	tldr	ok	ok	tealdeer
+hexyl	cli	1	1	brew,cargo	hexyl	hexyl	ok	ok	hexyl
+zoxide	cli	1	1	brew,cargo	zoxide	zoxide	ok	ok	zoxide
+tree-sitter	cli	1	1	brew,cargo	tree-sitter-cli	tree-sitter	ok	ok	tree-sitter
+jaq	cli	1	1	brew,cargo	jaq	jaq	ok	ok	jaq
+procs	cli	1	1	brew,cargo	procs	procs	ok	ok	procs
+just	cli	1	1	brew,cargo	just	just	ok	ok	just
+cargo-edit	cli	1	1	cargo	cargo-edit	cargo-add	ok	ok	cargo-edit
+cargo-watch	cli	1	1	cargo	cargo-watch	cargo-watch	ok	ok	cargo-watch
+nvm	node	1	1	nvm	nvm	nvm	ok	ok	nvm
+node	node	1	1	nvm	node	node	ok	ok	node
+npm	node	1	1	nvm	npm	npm	ok	ok	npm
+rustup	rust	1	1	rustup	rustup	rustup	ok	ok	rustup
+rustc	rust	1	1	rustup	rustc	rustc	ok	ok	rustc
+cargo	rust	1	1	rustup	cargo	cargo	ok	ok	cargo
+go	go	1	1	brew,apt	go	go	ok	ok	go
+python3	python	1	1	apt	python3	python3	ok	ok	python3
+pip3	python	1	1	apt	python3-pip	pip3	ok	ok	pip3
+java	java	1	1	apt	openjdk-21-jdk	java	ok	ok	java
+javac	java	1	1	apt	openjdk-21-jdk	javac	ok	ok	javac
+ghostty	desktop	0	0	brew,apt	ghostty	ghostty	ok	ok	Ghostty terminal (desktop only)
+opencode	agent-cli	0	0	npm	@opencode/cli	opencode	ok	ok	OpenCode CLI (optional)
+codex	agent-cli	0	0	npm	@openai/codex	codex	ok	ok	Codex CLI (optional)
+ccusage	agent-cli	0	0	npm	ccusage	ccusage	ok	ok	ccusage CLI (optional)
+notify-send-wsl	agent-cli	0	0	npm	@dbalabka/notify-send-wsl	notify-send-wsl	ok	ok	WSL notification helper (optional)
+uv	python-extras	0	0	brew,pip	uv	uv	ok	ok	uv Python package manager (optional)
+ipython	python-extras	0	0	uv,pip	ipython	ipython	ok	ok	ipython (optional)
+pudb	python-extras	0	0	uv,pip	pudb	pudb	ok	ok	pudb (optional)

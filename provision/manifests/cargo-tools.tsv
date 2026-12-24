@@ -1,0 +1,20 @@
+# crate	binary	group	required	note
+bat	bat	cli	1	bat
+eza	eza	cli	1	eza
+ripgrep	rg	cli	1	ripgrep
+fd-find	fd	cli	1	fd
+du-dust	dust	cli	1	dust
+bottom	btm	cli	1	bottom
+git-delta	delta	cli	1	delta
+watchexec-cli	watchexec	cli	1	watchexec
+hyperfine	hyperfine	cli	1	hyperfine
+starship	starship	cli	1	starship
+tealdeer	tldr	cli	1	tealdeer
+hexyl	hexyl	cli	1	hexyl
+zoxide	zoxide	cli	1	zoxide
+tree-sitter-cli	tree-sitter	cli	1	tree-sitter
+jaq	jaq	cli	1	jaq
+procs	procs	cli	1	procs
+just	just	cli	1	just
+cargo-edit	cargo-add	cli	1	cargo-edit
+cargo-watch	cargo-watch	cli	1	cargo-watch

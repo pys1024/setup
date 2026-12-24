@@ -21,7 +21,7 @@ alias ra='yazi'
 		#exit
 	#fi
 #}
-alias s='neofetch'
+alias s='fastfetch'
 alias g='onefetch'
 alias sra='sudo -E yazi'
 # alias sudo='sudo -E'

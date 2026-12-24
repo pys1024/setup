@@ -3,6 +3,9 @@
 ## 1. Ghostty
 
 配置：`.config/ghostty/config`（软链 `~/.config/ghostty/config`）。
+安装归入可选分组 `desktop`：仅 Ubuntu 桌面环境尝试安装
+（`mkasberg/ghostty-ubuntu`）；WSL 与 headless 环境返回 `SKIPPED_UNSUPPORTED`，
+不在 WSL Linux 侧安装。
 
 - 主题/字体来自 kitty Dracula 色板：
   - `font-family = SauceCodePro Nerd Font`、`font-size = 16`
@@ -67,10 +70,11 @@
 - 完整标准 ranger 键位请用 `ranger` 内 `?` 查看；fish 的 `ra` 指向
 `ranger`（zsh 的 `ra` 指向 `yazi`），该项目前为备用文件管理器。
 
-## 4. Neofetch
+## 4. Fastfetch
 
-配置：`.config/neofetch/config.conf`；运行 `neofetch`。zsh 别名 `s=neofetch`，
-fish 也有 `s`。配置内容与上游 `.config` 相同。
+运行 `fastfetch`；zsh 别名 `s=fastfetch`，fish 也有 `s`；`fzf` 别名提示同步更新。
+`.config/neofetch/config.conf` 作为 neofetch 历史配置保留并软链，但 neofetch 已从 Ubuntu
+26.04 apt 与 Homebrew 移除，当前使用 fastfetch 替代。
 
 ## 5. Starship
 
@@ -110,57 +114,69 @@ customCommands:
 - 切换方式：`~/.setup/tmux/tmux-status/right-status.sh list|status|<mode>`；
   详见 [tmux.md](./tmux.md#3-状态栏)。
 
-## 7. 镜像与包管理辅助
+## 7. 镜像、包管理与代理
 
-### pip
+完整工具/镜像/代理总表见 [`environment-inventory.md`](./environment-inventory.md)。
 
-`.config/pip/pip.conf`（软链 `~/.config/pip/pip.conf`）：
+### 包管理分工与镜像
 
-```ini
-[global]
-index-url = https://pypi.tuna.tsinghua.edu.cn/simple
-trusted-host = pypi.tuna.tsinghua.edu.cn
-```
+- **apt**：系统基础/编译库/服务/aptitude/proxychains4/privoxy/OpenJDK/系统 Python
+  （安装升级用 `aptitude`；更新模式默认 `safe-upgrade`）；默认 apt 源 USTC（支持
+  `--mirror official/keep/auto` 与 `--mirror-profile tuna|aliyun|ustc`；`keep` 报告当前检测值，
+  切换 `tuna`/`aliyun`/`ustc` 会替换此前受管镜像 host）；
+- **Linuxbrew**：通用 CLI 优先使用 brew（`/home/linuxbrew/.linuxbrew`，权限不允许回退
+  `~/.linuxbrew`）；安装时使用 USTC 镜像环境变量；同一工具不会同时由 apt/brew 安装；
+- **pip**：本地 `~/.config/pip/pip.conf`（模板 `provision/templates/pip.conf`），
+  cn 默认清华源并保留 `trusted-host` 及其他用户键；`official` 只移除受管覆盖键；
+- **Cargo/crates**：本地 `~/.cargo/config.toml`（模板
+  `provision/templates/cargo-config.toml`），默认 `rsproxy-sparse`，保留
+  tuna/ustc/aliyun/rustcc 备选源以及用户自定义段；`official` 只移除受管源覆盖；
+- **Rustup**：`~/.config/setup/env.sh` 中 `RUSTUP_DIST_SERVER=https://rsproxy.cn`、
+  `RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup`；安装时也显式 export；
+- **npm**：本地 `~/.npmrc` 只维护 `registry=` 行（默认 `https://registry.npmmirror.com`），
+  保留 token/allow-scripts 等；Node 下载使用 npmmirror mirror；
+- **Go**：`GOPROXY=https://goproxy.cn,direct`（`env.sh` + `go env -w`，仅值不同才写）；
+- **Homebrew**：`env.sh` 设置 USTC（brew/core/bottle/api/cask）；
+- 旧版仓库跟踪的 `.config/pip`/`.cargo/config.toml`/`.npmrc` 软链会备份迁移为本地文件，
+  不再通过软链修改仓库；`.bashrc` 不再重复定义 setup 管理的 Rustup/Homebrew/Go 镜像变量，
+  末尾 source `env.sh` 作为唯一来源并去重前置受管 PATH。
 
-### Cargo/Rust
+### 代理链（Clash Verge Rev / proxychains4 / privoxy）
 
-`.cargo/config.toml`（软链 `~/.cargo/config.toml`）：
-
-- 默认 `replace-with = "rsproxy-sparse"`；
-- 保留 rsproxy/tuna/ustc/aliyun/rustcc 源定义；
-- `git-fetch-with-cli = true`。
-
-`.bashrc` 中：
-
-```bash
-export RUSTUP_DIST_SERVER=https://rsproxy.cn
-export RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup
-```
-
-### Homebrew
-
-`.bashrc` 设置中科大 USTC 镜像（brew/core/bottle/api/cask）。  
-`brew.sh` 是独立的 Homebrew 中国镜像安装脚本（TUNA/USTC/Aliyun），
-不由 `setup.sh` 自动调用；需要时手动运行。
+- **Ubuntu 桌面**：默认 `proxy` 组从 GitHub Releases 安装 Clash Verge Rev `.deb`
+  （mixed-port 7897，仅 HTTP/SOCKS 代理模式，不启用 TUN）；订阅 URL 支持交互隐藏输入
+  或 `secrets.env` 的 `CLASH_PROFILE_URL`；首次 GUI 导入/激活需人工时标记
+  `NEEDS_USER_ACTION` 并提示重跑；
+- **WSL**：不安装 Linux Clash Verge，使用 Windows 宿主机 Clash（allow-lan + 防火墙），
+  WSL 内只安装配置 `proxychains4`/`privoxy` 转发到 `CLASH_HOST:CLASH_MIXED_PORT`；
+- **proxychains4**：apt 包；`/etc/proxychains4.conf` 受管块包含 `strict_chain`、
+  `proxy_dns`、`remote_dns_subnet 224`、超时以及 `[ProxyList] http <host> <port>`；
+- **privoxy**：apt 包；`/etc/privoxy/config` 受管块监听 `127.0.0.1:8118` /
+  `[::1]:8118`，`forward / <host>:<port>`；`privoxy --config-test` 校验失败回滚；服务
+  `privoxy.service` 或 `service privoxy start`（不可用时提示手动启动）；
+- `.bash_func` 的 `mproxy`/`munproxy` 与 `.gitconfig` 的 `http.proxy/https.proxy`
+  继续使用 `127.0.0.1:8118`；支持 `CLASH_HOST`/`CLASH_MIXED_PORT` 覆盖；
+- **预下载缓存**：`~/.cache/setup/downloads/` 可提前放入 `.deb` 等安装包，脚本优先复用；
+- 详细配置/验证见 [`environment-inventory.md`](./environment-inventory.md#4-代理链)。
 
 ### ripgrep/taplo
 
 - `taplo.toml`：TOML 格式化配置（`align_entries`、`column_width=120`、
   `indent_tables=true`、`indent_entries=false`）。
-- （按决策，`~/.ripgreprc` 软链等 `upgrade-all` 工具链项未启用。）
+- `taplo` 属于默认 `cli` 组（优先 brew）。
 
 ## 8. 字体
 
 - `nerdfont/`：Hack、JetBrainsMono、SauceCodePro 等 Nerd Font `.ttf`；
-- `nerdfont/install.sh`：
-  - 默认安装到 `~/.fonts/` 并 `fc-cache -f -v`；
+- `nerdfont/install.sh`（幂等：内容相同跳过，仅变化时 `fc-cache -f`）：
+  - 默认安装到 `~/.fonts/`；可用 `SETUP_FONTS_DIR` 覆盖；
   - `-a` 安装到 `/usr/share/fonts/nerdfont`（需要 sudo）；
-  - 非 Linux 环境（WSL/Windows）复制到 `/c/Windows/Fonts`；
+  - WSL（`SETUP_WSL=1` 或 `WSL_DISTRO_NAME`）额外复制到 `/mnt/c/Windows/Fonts`
+    （`SETUP_WINDOWS_FONTS_DIR` 覆盖；目录不可写退出 3，任务记 `NEEDS_USER_ACTION` 提示手动复制）；
 - `source-code-pro/`：Source Code Pro OTF/TTF/WOFF/WOFF2；
-- `source-code-pro/install.sh` 默认安装 OTF 到 `~/.fonts/`；`-a` 尝试复制到
-  `/usr/share/fonts/Source-code-pro`（该目录需已存在）；
-- `setup.sh` 会自动运行 `nerdfont/install.sh`；Ghostty 使用
-  `SauceCodePro Nerd Font`。
+- `source-code-pro/install.sh` 同样幂等、支持 env 覆盖与 WSL Windows 复制；由可选
+  `fonts-extra` 组触发；
+- 默认 `fonts` 组运行 `nerdfont/install.sh`；Ghostty 使用 `SauceCodePro Nerd Font`。
 
 ## 9. Sublime 插件
 

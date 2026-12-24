@@ -2,12 +2,17 @@
 
 ## 1. 仓库定位
 
-`setup` 是 Linux 开发环境的“配置 + 安装器 + agent 集成”仓库：
+`setup` 是 Linux（Ubuntu/WSL）开发环境的“配置 + provisioning 安装器 + agent 集成”仓库：
 
-- 通过 `setup.sh` 把仓库内配置软链到 `$HOME`、`~/.config`、`~/.codex`；
-- 提供 bash/tmux/yazi/ranger/ghostty 等工具配置；
+- `setup.sh` 是薄入口：解析参数、加载 `provision/lib/` 与 `provision/tasks/`、
+  按依赖执行幂等任务并输出报告；
+- 支持镜像源、Clash Verge/proxychains4/privoxy 代理链、语言工具链、Linuxbrew/apt
+  provider 分工、分组安装、`--check/--status` 只读状态检测、`--dry-run` 与 `--update`；
+- 通过 dotfiles 任务把仓库内配置软链到 `$HOME`、`~/.config`、`~/.codex`；
 - 集成 OpenCode、Codex 与 agent-tracker（任务/通知/tmux 状态）；
-- 所有文档位于 `docs/`，文档维护规则见 `docs/maintenance.md`。
+- 支持清单见 [environment-inventory.md](./environment-inventory.md)，设计与决策见
+  [provisioning-design-2026-12-23.md](./provisioning-design-2026-12-23.md)；
+  扩展仓库（新增工具/skill/task/dotfile）先读 [development.md](./development.md)。
 
 登录 shell 当前是 `/bin/bash`；zsh/fish 配置作为可选替代方案保留。
 
@@ -15,13 +20,20 @@
 
 ```text
 setup/
-├── setup.sh                 # 安装/软链入口
+├── setup.sh                 # 薄入口：参数解析、预检、调度任务、输出报告
+├── provision/
+│   ├── lib/                 # common/platform/cli/task/pkg/mirror/report
+│   ├── tasks/               # 按分组注册的 check/apply/verify 任务
+│   ├── manifests/           # apt-packages/brew-packages/cargo-tools/tools/skills.tsv
+│   └── templates/           # 镜像/代理/privoxy/secrets 模板
+├── tests/provision/         # 纯 bash 单元测试 + Docker 矩阵脚本
 ├── AGENTS.md                # 仓库级 agent 规则（含文档维护）
 ├── taplo.toml               # TOML 格式化配置
 ├── .opencode/skills/        # OpenCode 项目 skill（setup-docs）
+├── .config/opencode/skills/ # 全局 OpenCode skills（当前 update-commit，经软链全局可用）
 ├── docs/                    # 文档（不软链到 $HOME）
 ├── tmux/                    # tmux 脚本/状态脚本（通过 ~/.setup 访问）
-├── .config/                 # XDG 配置（按子目录软链到 ~/.config）
+├── .config/                 # XDG 配置（部分子目录软链到 ~/.config）
 │   ├── agent-tracker/       # vendored Go 服务 + 客户端 + Linux 修复
 │   ├── opencode/            # OpenCode 配置 + agent-tracker 插件
 │   ├── ghostty/             # Ghostty 终端
@@ -35,23 +47,36 @@ setup/
 └── nerdfont/ source-code-pro/  # 字体
 ```
 
-### 2.1 软链规则
+### 2.1 软链与本地配置规则
 
-`setup.sh` 中的 `setup()` 函数：
+- `dotfiles` 任务通过 `symlink_ensure <repo_rel> <home_rel>` 创建软链：
+  已在正确目标则跳过；不同则备份后替换；`--dry-run` 不执行；
+- 目标已存在且不是指向同一路径的软链时，备份到
+  `bak_<YYYYmmddHHMMSS>/`（系统配置备份到 `~/.local/state/setup/backups/<timestamp>/`）；
+- 仓库自身通过 `. | .setup` 链为 `~/.setup`；
+- **机器相关配置不写仓库跟踪文件**：
 
-- 单参数 `setup X`：`$HOME/X -> $cdir/X`；
-- 双参数 `setup DST SRC`：`$HOME/DST -> $cdir/SRC`；
-- 目标已存在且不是指向同一路径的软链时，先移动到
-  `bak_<YYYYmmddHHMMSS>/`；
-- 仓库自身通过 `setup .setup $cdir` 链为 `~/.setup`。
+  ```text
+  ~/.config/setup/env.sh         # PATH + Rustup/Homebrew/Go 镜像环境
+  ~/.config/setup/secrets.env    # 私有数据/回答（600）
+  ~/.npmrc                       # registry 行 + 用户原有 token/allow-scripts
+  ~/.config/pip/pip.conf         # pip 受管覆盖（保留其他键）
+  ~/.cargo/config.toml           # cargo 受管源段（rsproxy-sparse，保留自定义段）
+  ~/.cache/setup/downloads/      # 可选预下载缓存
+  ```
 
-详细映射与完整清单见 [installation.md](./installation.md#软链清单)。
+  旧版 `.config/pip`、`.cargo/config.toml`、`.npmrc` 软链首次迁移时备份并复制为
+  本地文件；
+- tracked `.bashrc` 末尾只加一次 `source_if_exists ~/.config/setup/env.sh`；
+- 详细映射与完整清单见 [installation.md](./installation.md#3-软链与本地生成配置)。
 
 ### 2.2 不通过 setup.sh 部署的内容
 
 - `docs/`：仓库内文档，不链到 `$HOME`；
 - `taplo.toml`：仓库根配置，供编辑器/格式化器使用；
-- `.opencode/skills/`：OpenCode 项目级 skill，在仓库目录内被发现；
+- `.opencode/skills/`：OpenCode 项目级 skill，在仓库目录内被发现；全局 skills 放在
+  `.config/opencode/skills/`（由 `skills` 任务按 manifest 管理），随 `.config/opencode`
+  软链到全局 discovery 目录 `~/.config/opencode/skills`；
 - `tmux/.tmux.conf`：旧版遗留副本，**未链接**，当前生效的是根 `.tmux.conf`；
 - `tmux/scripts/` 与 `tmux/tmux-status/`：通过 `~/.setup/tmux/...` 被
   `.tmux.conf` 调用，不需要单独软链；
@@ -67,7 +92,9 @@ setup/
 2. `~/.bash_path`（机器私有，忽略）→ `PATH_PREPEND_DIRS/PATH_APPEND_DIRS`；
 3. `~/.cargo/env`、fzf、`.fzfrc`；
 4. Homebrew、starship、zoxide、nvm；
-5. 环境变量：Rust 镜像、Homebrew USTC 镜像、Android NDK 等。
+5. `ANDROID_NDK_HOME` 等非 setup 管理的环境变量；
+6. 末尾加载 `~/.config/setup/env.sh`（setup 管理的 PATH/镜像唯一来源；PATH 去重前置，
+   重复 source 不累积；`.bashrc` 不重复定义镜像变量）。
 
 `.bashrc` 还提供 `source_if_exists`、`eval_if_exists`、`path_has`、
 `path_append`、`path_prepend`、`add_path` 等辅助函数。
@@ -93,7 +120,10 @@ setup/
 - 本地插件 `plugins/agent-tracker/{server.ts,tui.ts}` 负责把 OpenCode 事件映射为
   tracker 任务；
 - 全局规则：`.config/opencode/AGENTS.md`；
-- 另有 `agents/update-commit-agent.md` 与 `commands/update-commit.md`。
+- 全局 skills：`.config/opencode/skills/<id>/SKILL.md`，由 `provision/manifests/skills.tsv`
+  + `skills` 任务管理（当前 `update-commit`）；
+- 另有 `agents/update-commit-agent.md` 与 `commands/update-commit.md`；
+- `opencode.jsonc` 的 `external_directory` 权限为 `allow`，访问项目外目录不弹确认。
 
 详见 [opencode.md](./opencode.md)。
 
@@ -232,15 +262,21 @@ WSL 检测：`WSL_DISTRO_NAME`/`WSL_INTEROP`，或 `/proc/version` 含
 - 如果曾 push 到远端，必须**轮换**对应 token/key；
 - `opencode.jsonc` 中的 provider 配置包含本地 API key（`sk-1234` 这种
   内网占位/真实值需自行保管）；文档不复制其真实值；
-- `.gitconfig` 当前配置了 `http.proxy/https.proxy=127.0.0.1:8118`，没有代理
-  时需自行取消，见 [troubleshooting.md](./troubleshooting.md)。
+- provisioning 私有数据位于 `~/.config/setup/secrets.env`（600，不入仓库）：
+  `CLASH_PROFILE_URL`、`CLASH_HOST`、`CLASH_MIXED_PORT`；日志/报告不输出敏感值；
+- `.gitconfig` 配置了 `http.proxy/https.proxy=127.0.0.1:8118`，由 `proxy` 组配置
+  privoxy（8118）→ Clash（7897）转发；未启用代理/Clash 时 git 网络失败的处理见
+  [troubleshooting.md](./troubleshooting.md)。
 
 ## 7. 已知设计决定/限制
 
 - tmux prefix 为 `C-x`，鼠标默认关闭（可 prefix + `M`/`m` 切换），不启用 TPM；
 - zsh `TERM=screen-256color` 仍在（P1-5 被跳过）；当前登录 shell 是 bash；
 - OpenCode `tui.json`/`cli.json` 的 `.config` 值未合并（按决策跳过）；
-- `setup.sh` 未自动安装 `build-essential`/npm 全局包（按决策跳过）；
+- `setup.sh` 已安装 `build-essential`/系统基础包；OpenCode/Codex/ccusage/notify 等
+  属于可选 `agent-cli` 组，默认不自动安装；
+- WSL 不安装 Linux Clash Verge/Ghostty；Clash 在 Windows 宿主，由 privoxy/proxychains4
+  转发；无 systemd 时 service/privoxy 服务需手动启动或等待用户操作；
 - `tmux/.tmux.conf` 是未链接的遗留副本；
 - agent-tracker 的 board/timeline/mentions 等个人面板依赖 `~/base`/macOS，
   本仓库不承诺这些功能。

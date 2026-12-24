@@ -1,13 +1,13 @@
 
 #!/bin/bash
-# Homebrew 镜像源一键安装脚本 (macOS & Linux)
-# 参考: https://docs.brew.sh/Installation
-#       https://docs.brew.sh/Homebrew-on-Linux
-# 镜像源: 清华 TUNA / 中科大 USTC / 阿里云 Aliyun
+# Homebrew mirror one-click installation script (macOS & Linux)
+# Reference: https://docs.brew.sh/Installation
+#            https://docs.brew.sh/Homebrew-on-Linux
+# Mirrors: Tsinghua TUNA / USTC / Aliyun
 
 set -e
 
-# ========== 颜色定义 ==========
+# ========== Color definitions ==========
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
@@ -16,21 +16,21 @@ CYAN='\033[0;36m'
 BOLD='\033[1m'
 NC='\033[0m' # No color
 
-# ========== 工具函数 ==========
+# ========== Utility functions ==========
 info() {
-    echo -e "${BLUE}[信息]${NC} $1"
+    echo -e "${BLUE}[INFO]${NC} $1"
 }
 
 success() {
-    echo -e "${GREEN}[成功]${NC} $1"
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
 }
 
 warn() {
-    echo -e "${YELLOW}[警告]${NC} $1"
+    echo -e "${YELLOW}[WARN]${NC} $1"
 }
 
 error() {
-    echo -e "${RED}[错误]${NC} $1"
+    echo -e "${RED}[ERROR]${NC} $1"
 }
 
 abort() {
@@ -38,12 +38,12 @@ abort() {
     exit 1
 }
 
-# 检查命令是否存在
+# Check whether a command exists
 command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
-# 获取当前 shell 配置文件
+# Get the current shell profile file
 get_shell_profile() {
     local shell_name
     shell_name="$(basename "$SHELL")"
@@ -76,14 +76,14 @@ get_shell_profile() {
     esac
 }
 
-# ========== 系统检测 ==========
+# ========== System detection ==========
 detect_os() {
     local os
     os="$(uname -s)"
     case "$os" in
         Darwin) echo "macos" ;;
         Linux)  echo "linux" ;;
-        *)      abort "本脚本仅支持 macOS 和 Linux，当前系统: $os" ;;
+        *)      abort "This script supports macOS and Linux only; current system: $os" ;;
     esac
 }
 
@@ -93,11 +93,11 @@ detect_arch() {
     case "$arch" in
         x86_64)  echo "x86_64" ;;
         arm64|aarch64) echo "arm64" ;;
-        *)       abort "不支持的处理器架构: $arch" ;;
+        *)       abort "Unsupported processor architecture: $arch" ;;
     esac
 }
 
-# 获取 Homebrew 安装前缀
+# Get the Homebrew installation prefix
 get_homebrew_prefix() {
     local arch="$1"
     local os="$2"
@@ -110,27 +110,28 @@ get_homebrew_prefix() {
     fi
 }
 
-# ========== 前置检查 ==========
+# ========== Preflight checks ==========
 
-# 检测 Xcode Command Line Tools 是否已安装
+# Check whether Xcode Command Line Tools are installed
 check_xcode_clt() {
     xcode-select -p &>/dev/null
 }
 
-# 等待 Xcode CLT 安装完成（轮询检测）
+# Wait for Xcode CLT installation to complete (polling)
 wait_for_xcode_clt() {
-    local max_wait=600  # 最多等待 10 分钟
+    local max_wait=600  # Wait up to 10 minutes
     local elapsed=0
     local interval=5
 
     echo ""
     echo -e "${BOLD}${YELLOW}╔══════════════════════════════════════════════════╗${NC}"
-    echo -e "${BOLD}${YELLOW}║  ⏳ 正在等待 Xcode Command Line Tools 安装...   ║${NC}"
+    echo -e "${BOLD}${YELLOW}║  ⏳ Waiting for Xcode Command Line Tools...     ║${NC}"
     echo -e "${BOLD}${YELLOW}║                                                  ║${NC}"
-    echo -e "${BOLD}${YELLOW}║  请在弹出的对话框中点击 "安装" 按钮，           ║${NC}"
-    echo -e "${BOLD}${YELLOW}║  安装完成后脚本将自动继续。                      ║${NC}"
+    echo -e "${BOLD}${YELLOW}║  Click \"Install\" in the dialog that appears,     ║${NC}"
+    echo -e "${BOLD}${YELLOW}║  the script will continue automatically once    ║${NC}"
+    echo -e "${BOLD}${YELLOW}║  installation completes.                        ║${NC}"
     echo -e "${BOLD}${YELLOW}║                                                  ║${NC}"
-    echo -e "${BOLD}${YELLOW}║  💡 如果没有看到弹窗，请手动运行:                ║${NC}"
+    echo -e "${BOLD}${YELLOW}║  💡 If you do not see a dialog, run manually:    ║${NC}"
     echo -e "${BOLD}${YELLOW}║     xcode-select --install                       ║${NC}"
     echo -e "${BOLD}${YELLOW}╚══════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -138,70 +139,70 @@ wait_for_xcode_clt() {
     while ! check_xcode_clt; do
         if [[ $elapsed -ge $max_wait ]]; then
             echo ""
-            abort "等待超时（${max_wait}秒）。请手动安装 Xcode Command Line Tools 后重新运行本脚本:\n  xcode-select --install"
+            abort "Timed out (${max_wait}s). Please install Xcode Command Line Tools manually and rerun this script:\n  xcode-select --install"
         fi
-        printf "\r${BLUE}[信息]${NC} 等待安装中... 已等待 %d 秒 ⏳" "$elapsed"
+        printf "\r${BLUE}[INFO]${NC} Waiting for installation... elapsed %d s ⏳" "$elapsed"
         sleep "$interval"
         elapsed=$((elapsed + interval))
     done
 
     echo ""
-    success "Xcode Command Line Tools 安装完成！ ✅"
+    success "Xcode Command Line Tools installed! ✅"
     echo ""
 }
 
 preflight_check() {
     local os="$1"
-    info "正在进行安装前置检查..."
+    info "Running preflight checks..."
 
-    # 检查是否以 root 运行（不推荐）
+    # Check whether running as root (not recommended)
     if [[ "$EUID" -eq 0 ]]; then
-        warn "检测到以 root 用户运行，Homebrew 不推荐以 root 安装。"
-        warn "如果你确定要继续，请按 Enter 键；否则按 Ctrl+C 退出。"
+        warn "Detected running as root; Homebrew does not recommend installing as root."
+        warn "If you are sure you want to continue, press Enter; otherwise press Ctrl+C to exit."
         read -r
     fi
 
     if [[ "$os" == "macos" ]]; then
-        # 检查 Xcode Command Line Tools（macOS 上 git/curl 等都依赖它）
+        # Check Xcode Command Line Tools (git/curl etc. on macOS depend on it)
         if ! check_xcode_clt; then
-            warn "未检测到 Xcode Command Line Tools，这是安装 Homebrew 的前置依赖。"
-            info "正在触发 Xcode Command Line Tools 安装..."
+            warn "Xcode Command Line Tools not detected; this is a prerequisite for installing Homebrew."
+            info "Triggering Xcode Command Line Tools installation..."
             xcode-select --install 2>/dev/null || true
-            # 等待安装完成，而不是退出脚本
+            # Wait for installation to complete instead of exiting the script
             wait_for_xcode_clt
         else
-            success "Xcode Command Line Tools 已安装 ✅"
+            success "Xcode Command Line Tools installed ✅"
         fi
     elif [[ "$os" == "linux" ]]; then
-        # Linux: 检查必要的构建工具和依赖
-        info "检查 Linux 构建依赖..."
+        # Linux: check required build tools and dependencies
+        info "Checking Linux build dependencies..."
         check_linux_dependencies
     fi
 
-    # 检查 git
+    # Check git
     if ! command_exists git; then
         if [[ "$os" == "macos" ]]; then
-            abort "未检测到 git，请确认 Xcode Command Line Tools 已正确安装:\n  xcode-select --install"
+            abort "git not detected. Please make sure Xcode Command Line Tools are installed correctly:\n  xcode-select --install"
         else
-            abort "未检测到 git，请先安装 git:\n  Ubuntu/Debian: sudo apt-get install git\n  Fedora/RHEL: sudo dnf install git\n  Arch: sudo pacman -S git"
+            abort "git not detected. Please install git first:\n  Ubuntu/Debian: sudo apt-get install git\n  Fedora/RHEL: sudo dnf install git\n  Arch: sudo pacman -S git"
         fi
     fi
 
-    # 检查 curl
+    # Check curl
     if ! command_exists curl; then
         if [[ "$os" == "macos" ]]; then
-            abort "未检测到 curl，请先安装 Xcode Command Line Tools: xcode-select --install"
+            abort "curl not detected. Please install Xcode Command Line Tools first: xcode-select --install"
         else
-            abort "未检测到 curl，请先安装 curl:\n  Ubuntu/Debian: sudo apt-get install curl\n  Fedora/RHEL: sudo dnf install curl\n  Arch: sudo pacman -S curl"
+            abort "curl not detected. Please install curl first:\n  Ubuntu/Debian: sudo apt-get install curl\n  Fedora/RHEL: sudo dnf install curl\n  Arch: sudo pacman -S curl"
         fi
     fi
 }
 
-# ========== Linux 依赖检查 ==========
+# ========== Linux dependency check ==========
 check_linux_dependencies() {
     local missing_deps=()
 
-    # 检查基础构建工具
+    # Check basic build tools
     if ! command_exists gcc && ! command_exists cc; then
         missing_deps+=("gcc/build-essential")
     fi
@@ -211,9 +212,9 @@ check_linux_dependencies() {
     fi
 
     if [[ ${#missing_deps[@]} -gt 0 ]]; then
-        warn "检测到以下构建依赖缺失: ${missing_deps[*]}"
+        warn "Detected missing build dependencies: ${missing_deps[*]}"
         echo ""
-        echo -e "${BOLD}请根据你的发行版安装构建工具:${NC}"
+        echo -e "${BOLD}Please install build tools according to your distribution:${NC}"
         if command_exists apt-get; then
             echo -e "  ${CYAN}sudo apt-get install build-essential procps curl file git${NC}"
         elif command_exists dnf; then
@@ -228,37 +229,37 @@ check_linux_dependencies() {
             echo -e "  ${CYAN}sudo apk add build-base procps curl file git${NC}"
         fi
         echo ""
-        echo -n -e "是否继续安装？依赖可以稍后再安装。[${GREEN}Y${NC}/${RED}n${NC}]: "
+        echo -n -e "Continue installation? Dependencies can be installed later. [${GREEN}Y${NC}/${RED}n${NC}]: "
         read -r continue_choice
         if [[ "$continue_choice" =~ ^[Nn]$ ]]; then
-            info "已取消安装。请安装依赖后重新运行本脚本。"
+            info "Installation cancelled. Please install the dependencies and rerun this script."
             exit 0
         fi
     else
-        success "Linux 构建依赖检查通过 ✅"
+        success "Linux build dependency check passed ✅"
     fi
 }
 
-# ========== 镜像源选择 ==========
+# ========== Mirror selection ==========
 select_mirror() {
     echo ""
     echo -e "${BOLD}${CYAN}======================================${NC}"
-    echo -e "${BOLD}${CYAN}   Homebrew 镜像源一键安装脚本   ${NC}"
-    echo -e "${BOLD}${CYAN}   作者: Mintimate${NC}"
-    echo -e "${BOLD}${CYAN}   博客: https://www.mintimate.cn${NC}"
+    echo -e "${BOLD}${CYAN}   Homebrew Mirror One-Click Installer${NC}"
+    echo -e "${BOLD}${CYAN}   Author: Mintimate${NC}"
+    echo -e "${BOLD}${CYAN}   Blog: https://www.mintimate.cn${NC}"
     echo -e "${BOLD}${CYAN}   GitHub: https://github.com/Mintimate${NC}"
     echo -e "${BOLD}${CYAN}======================================${NC}"
     echo ""
-    echo -e "请选择镜像源:"
-    echo -e "  ${GREEN}1)${NC} 中国科学技术大学 USTC  (${CYAN}https://mirrors.ustc.edu.cn${NC})"
-    echo -e "  ${GREEN}2)${NC} 阿里云 Aliyun  (${CYAN}https://mirrors.aliyun.com/homebrew/${NC})"
-    echo -e "  ${GREEN}3)${NC} 清华大学 TUNA  (${CYAN}https://mirrors.tuna.tsinghua.edu.cn${NC})"
-    echo -e "  ${GREEN}4)${NC} 官方源 (不使用镜像，需要良好的网络环境)"
+    echo -e "Please select a mirror:"
+    echo -e "  ${GREEN}1)${NC} USTC (${CYAN}https://mirrors.ustc.edu.cn${NC})"
+    echo -e "  ${GREEN}2)${NC} Aliyun (${CYAN}https://mirrors.aliyun.com/homebrew/${NC})"
+    echo -e "  ${GREEN}3)${NC} Tsinghua TUNA (${CYAN}https://mirrors.tuna.tsinghua.edu.cn${NC})"
+    echo -e "  ${GREEN}4)${NC} Official (no mirror, requires a good network connection)"
     echo ""
-    echo -n -e "请输入选项 [${GREEN}1${NC}/${GREEN}2${NC}/${GREEN}3${NC}/${GREEN}4${NC}] (默认: 1): "
+    echo -n -e "Enter option [${GREEN}1${NC}/${GREEN}2${NC}/${GREEN}3${NC}/${GREEN}4${NC}] (default: 1): "
     read -r mirror_choice
 
-    # 默认使用 shallow clone
+    # Use shallow clone by default
     MIRROR_NO_SHALLOW=false
 
     case "$mirror_choice" in
@@ -279,7 +280,7 @@ select_mirror() {
             HOMEBREW_CASK_GIT_REMOTE="https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/homebrew-cask.git"
             ;;
         4)
-            MIRROR_NAME="官方源"
+            MIRROR_NAME="Official"
             BREW_GIT_REMOTE="https://github.com/Homebrew/brew"
             HOMEBREW_CORE_GIT_REMOTE="https://github.com/Homebrew/homebrew-core"
             HOMEBREW_BOTTLE_DOMAIN=""
@@ -287,9 +288,9 @@ select_mirror() {
             HOMEBREW_CASK_GIT_REMOTE=""
             ;;
         5)
-            # 🎉 隐藏彩蛋：腾讯云镜像源
-            # 腾讯云使用 dumb HTTP 协议，不支持 shallow clone，因此需要完整克隆
-            MIRROR_NAME="Tencent (腾讯云)"
+            # 🎉 Hidden easter egg: Tencent Cloud mirror
+            # Tencent Cloud uses the dumb HTTP protocol, which does not support shallow clone, so a full clone is required
+            MIRROR_NAME="Tencent Cloud"
             BREW_GIT_REMOTE="https://mirrors.cloud.tencent.com/homebrew/brew.git"
             HOMEBREW_CORE_GIT_REMOTE="https://mirrors.cloud.tencent.com/homebrew/homebrew-core.git"
             HOMEBREW_BOTTLE_DOMAIN="https://mirrors.cloud.tencent.com/homebrew-bottles"
@@ -310,13 +311,13 @@ select_mirror() {
 
     echo ""
     if [[ "$MIRROR_NO_SHALLOW" == true ]]; then
-        echo -e "${BOLD}${CYAN}🎉 彩蛋！你发现了隐藏的腾讯云镜像源！${NC}"
-        warn "腾讯云镜像使用 dumb HTTP 协议，不支持 shallow clone，将使用完整克隆（速度较慢）。"
+        echo -e "${BOLD}${CYAN}🎉 Easter egg! You found the hidden Tencent Cloud mirror!${NC}"
+        warn "Tencent Cloud mirror uses the dumb HTTP protocol and does not support shallow clone; a full clone will be used (slower)."
     fi
-    info "已选择镜像源: ${BOLD}${MIRROR_NAME}${NC}"
+    info "Selected mirror: ${BOLD}${MIRROR_NAME}${NC}"
 }
 
-# ========== 安装 Homebrew ==========
+# ========== Install Homebrew ==========
 install_homebrew() {
     local arch="$1"
     local os="$2"
@@ -333,44 +334,44 @@ install_homebrew() {
         homebrew_repo="$prefix/Homebrew"
     fi
 
-    # 检查是否已安装
+    # Check whether already installed
     if [[ -f "$prefix/bin/brew" ]]; then
-        warn "检测到 Homebrew 已安装在 $prefix"
-        echo -n -e "是否要重新配置镜像源？[${GREEN}Y${NC}/${RED}n${NC}]: "
+        warn "Homebrew is already installed at $prefix"
+        echo -n -e "Reconfigure mirrors? [${GREEN}Y${NC}/${RED}n${NC}]: "
         read -r reinstall_choice
         if [[ "$reinstall_choice" =~ ^[Nn]$ ]]; then
-            info "跳过安装，退出脚本。"
+            info "Skipping installation, exiting script."
             exit 0
         fi
-        info "将为已有的 Homebrew 重新配置镜像源..."
+        info "Reconfiguring mirrors for existing Homebrew..."
         configure_mirror "$prefix" "$homebrew_repo"
         configure_shell_env "$arch" "$prefix" "$os"
-        success "镜像源配置完成！"
+        success "Mirror configuration complete!"
         show_finish_info "$prefix" "$os"
         return
     fi
 
-    info "开始安装 Homebrew..."
-    info "安装目录: $prefix"
+    info "Starting Homebrew installation..."
+    info "Install prefix: $prefix"
     echo ""
 
-    # 创建安装目录并确保权限正确
+    # Create installation directory and ensure correct permissions
     if [[ "$os" == "linux" ]]; then
         if [[ ! -d "$prefix" ]]; then
-            info "创建 Homebrew 安装目录 $prefix ..."
+            info "Creating Homebrew installation directory $prefix ..."
             sudo mkdir -p "$prefix"
         fi
         sudo chown -R "$(whoami)" "$prefix"
     elif [[ "$arch" == "arm64" ]]; then
-        # Apple Silicon: /opt/homebrew 整个目录归 Homebrew 所有
+        # Apple Silicon: the entire /opt/homebrew directory is owned by Homebrew
         if [[ ! -d "$prefix" ]]; then
-            info "创建 Homebrew 安装目录 $prefix ..."
+            info "Creating Homebrew installation directory $prefix ..."
             sudo mkdir -p "$prefix"
         fi
         sudo chown -R "$(whoami):admin" "$prefix"
     else
-        # Intel Mac: /usr/local 通常已存在，但子目录可能没有写入权限
-        # 需要确保 Homebrew 所需的子目录存在且当前用户可写
+        # Intel Mac: /usr/local usually exists, but subdirectories may not be writable
+        # Ensure the subdirectories required by Homebrew exist and are writable by the current user
         local brew_dirs=(
             "$prefix/bin"
             "$prefix/etc"
@@ -392,7 +393,7 @@ install_homebrew() {
             fi
         done
         if [[ ${#dirs_to_fix[@]} -gt 0 ]]; then
-            info "创建/修复 Homebrew 安装目录权限 ($prefix) ..."
+            info "Creating/fixing Homebrew directory permissions ($prefix) ..."
             sudo mkdir -p "${dirs_to_fix[@]}"
             sudo chown "$(whoami):admin" "${dirs_to_fix[@]}"
         fi
@@ -400,13 +401,13 @@ install_homebrew() {
 
     # For Linux, HOMEBREW_REPOSITORY is a subdirectory
     if [[ "$homebrew_repo" != "$prefix" && ! -d "$homebrew_repo" ]]; then
-        info "创建 Homebrew 仓库目录 $homebrew_repo ..."
+        info "Creating Homebrew repository directory $homebrew_repo ..."
         sudo mkdir -p "$homebrew_repo"
         sudo chown -R "$(whoami)" "$homebrew_repo"
     fi
 
-    # 使用 git clone 安装 Homebrew
-    info "从 ${MIRROR_NAME} 克隆 Homebrew 仓库..."
+    # Install Homebrew using git clone
+    info "Cloning Homebrew repository from ${MIRROR_NAME}..."
 
     local max_retries=3
     local retry_count=0
@@ -414,15 +415,15 @@ install_homebrew() {
 
     while [[ $retry_count -lt $max_retries ]]; do
         if [[ -d "$homebrew_repo/.git" ]]; then
-            info "检测到已有的 git 仓库，更新中... (尝试 $((retry_count+1))/$max_retries)"
+            info "Existing git repository detected, updating... (attempt $((retry_count+1))/$max_retries)"
             git -C "$homebrew_repo" remote set-url origin "$BREW_GIT_REMOTE"
             if git -C "$homebrew_repo" fetch --force origin && git -C "$homebrew_repo" reset --hard origin/master; then
                 clone_success=true
                 break
             fi
         else
-            info "正在克隆... (尝试 $((retry_count+1))/$max_retries)"
-            # 采用 init + fetch + reset 的方式，避免目标目录非空时 clone 失败
+            info "Cloning... (attempt $((retry_count+1))/$max_retries)"
+            # Use init + fetch + reset to avoid clone failures when the target directory is not empty
             git -C "$homebrew_repo" init -q
             git -C "$homebrew_repo" config remote.origin.url "$BREW_GIT_REMOTE"
             git -C "$homebrew_repo" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
@@ -438,13 +439,13 @@ install_homebrew() {
 
         retry_count=$((retry_count+1))
         if [[ $retry_count -lt $max_retries ]]; then
-            warn "克隆失败，可能是镜像源服务器不稳定 (如 502 错误)。等待 3 秒后重试..."
+            warn "Clone failed; the mirror server may be unstable (e.g. 502 error). Retrying in 3 seconds..."
             sleep 3
         fi
     done
 
     if [[ "$clone_success" != true ]]; then
-        abort "Homebrew 安装失败！\n  已尝试 $max_retries 次均失败。\n  这通常是因为所选镜像源当前服务不稳定。\n  建议：重新运行脚本并选择【中科大 USTC】镜像源，或稍后再试。"
+        abort "Homebrew installation failed!\n  All $max_retries attempts failed.\n  This is usually because the selected mirror is currently unstable.\n  Suggestion: rerun the script and choose the [USTC] mirror, or try again later."
     fi
 
     # For Linux/Intel Mac, create the symlink: prefix/bin/brew -> ../Homebrew/bin/brew
@@ -454,22 +455,22 @@ install_homebrew() {
     fi
 
     if [[ ! -f "$prefix/bin/brew" ]]; then
-        abort "Homebrew 安装失败！brew 可执行文件未找到。"
+        abort "Homebrew installation failed! brew executable not found."
     fi
 
-    success "Homebrew 核心仓库克隆完成！"
+    success "Homebrew core repository cloned!"
 
-    # 配置镜像
+    # Configure mirrors
     configure_mirror "$prefix" "$homebrew_repo"
 
-    # 配置 shell 环境变量
+    # Configure shell environment variables
     configure_shell_env "$arch" "$prefix" "$os"
 
-    # 立即加载环境变量
+    # Load environment variables immediately
     eval "$("$prefix/bin/brew" shellenv)"
 
-    # 将镜像源环境变量导出到当前 shell 会话（配置文件中的变量需要 source 后才生效，这里提前设置）
-    if [[ "$MIRROR_NAME" != "官方源" ]]; then
+    # Export mirror environment variables to the current shell session (profile variables require sourcing; set them early here)
+    if [[ "$MIRROR_NAME" != "Official" ]]; then
         export HOMEBREW_BREW_GIT_REMOTE="$BREW_GIT_REMOTE"
         export HOMEBREW_CORE_GIT_REMOTE="$HOMEBREW_CORE_GIT_REMOTE"
         export HOMEBREW_BOTTLE_DOMAIN="$HOMEBREW_BOTTLE_DOMAIN"
@@ -477,30 +478,30 @@ install_homebrew() {
         [[ -n "$HOMEBREW_CASK_GIT_REMOTE" ]] && export HOMEBREW_CASK_GIT_REMOTE="$HOMEBREW_CASK_GIT_REMOTE"
     fi
 
-    # 更新
-    info "运行 brew update..."
+    # Update
+    info "Running brew update..."
     "$prefix/bin/brew" update --force --quiet 2>/dev/null || true
 
-    success "Homebrew 安装成功！"
+    success "Homebrew installation succeeded!"
 }
 
-# ========== 配置镜像源 ==========
+# ========== Configure mirrors ==========
 configure_mirror() {
     local prefix="$1"
     local homebrew_repo="${2:-$prefix}"
     local shell_profile
     shell_profile="$(get_shell_profile)"
 
-    # 先移除旧的 Homebrew 镜像配置
+    # Remove old Homebrew mirror configuration first
     if [[ -f "$shell_profile" ]]; then
-        # 创建备份
+        # Create a backup
         cp "$shell_profile" "${shell_profile}.homebrew_backup.$(date +%Y%m%d%H%M%S)"
 
-        # 移除旧的 Homebrew 镜像相关配置，并清理多余的空行
+        # Remove old Homebrew mirror-related configuration and clean up extra blank lines
         local temp_file
         temp_file="$(mktemp)"
         awk '
-        /HOMEBREW_BREW_GIT_REMOTE|HOMEBREW_CORE_GIT_REMOTE|HOMEBREW_BOTTLE_DOMAIN|HOMEBREW_API_DOMAIN|HOMEBREW_CASK_GIT_REMOTE|# Homebrew 镜像/ { next }
+        /HOMEBREW_BREW_GIT_REMOTE|HOMEBREW_CORE_GIT_REMOTE|HOMEBREW_BOTTLE_DOMAIN|HOMEBREW_API_DOMAIN|HOMEBREW_CASK_GIT_REMOTE|# Homebrew mirror/ { next }
         NF == 0 { blank++ }
         NF > 0 { blank=0 }
         blank <= 1 { print }
@@ -508,20 +509,20 @@ configure_mirror() {
         mv "$temp_file" "$shell_profile"
     fi
 
-    # 设置 brew git remote
+    # Set brew git remote
     git -C "$homebrew_repo" remote set-url origin "$BREW_GIT_REMOTE" 2>/dev/null || true
 
-    if [[ "$MIRROR_NAME" == "官方源" ]]; then
-        info "使用官方源，已清理旧的镜像配置。"
+    if [[ "$MIRROR_NAME" == "Official" ]]; then
+        info "Using official source; old mirror configuration cleared."
         return
     fi
 
-    info "配置 ${MIRROR_NAME} 镜像源..."
+    info "Configuring ${MIRROR_NAME} mirror..."
 
-    # 写入新的镜像配置
+    # Write new mirror configuration
     {
         echo ""
-        echo "# Homebrew 镜像配置 (${MIRROR_NAME})"
+        echo "# Homebrew mirror configuration (${MIRROR_NAME})"
         echo "export HOMEBREW_BREW_GIT_REMOTE=\"$BREW_GIT_REMOTE\""
         echo "export HOMEBREW_CORE_GIT_REMOTE=\"$HOMEBREW_CORE_GIT_REMOTE\""
         echo "export HOMEBREW_BOTTLE_DOMAIN=\"$HOMEBREW_BOTTLE_DOMAIN\""
@@ -529,10 +530,10 @@ configure_mirror() {
         [[ -n "$HOMEBREW_CASK_GIT_REMOTE" ]] && echo "export HOMEBREW_CASK_GIT_REMOTE=\"$HOMEBREW_CASK_GIT_REMOTE\""
     } >> "$shell_profile"
 
-    success "镜像源环境变量已写入 $shell_profile"
+    success "Mirror environment variables written to $shell_profile"
 }
 
-# ========== 配置 Shell 环境 ==========
+# ========== Configure Shell environment ==========
 configure_shell_env() {
     local arch="$1"
     local prefix="$2"
@@ -540,12 +541,12 @@ configure_shell_env() {
     local shell_profile
     shell_profile="$(get_shell_profile)"
 
-    # 先移除旧的 Homebrew 环境配置
+    # Remove old Homebrew environment configuration first
     if [[ -f "$shell_profile" ]]; then
         local temp_file
         temp_file="$(mktemp)"
         awk '
-        /brew shellenv|# Homebrew 环境配置/ { next }
+        /brew shellenv|# Homebrew environment/ { next }
         NF == 0 { blank++ }
         NF > 0 { blank=0 }
         blank <= 1 { print }
@@ -553,27 +554,27 @@ configure_shell_env() {
         mv "$temp_file" "$shell_profile"
     fi
 
-    info "配置 Homebrew 环境变量到 $shell_profile ..."
+    info "Configuring Homebrew environment variables in $shell_profile ..."
 
     local shell_name
     shell_name="$(basename "$SHELL")"
 
     {
         echo ""
-        echo "# Homebrew 环境配置"
+        echo "# Homebrew environment"
         echo "eval \"\$($prefix/bin/brew shellenv)\""
     } >> "$shell_profile"
 
-    success "Homebrew 环境变量已写入 $shell_profile"
+    success "Homebrew environment variables written to $shell_profile"
 
-    # Linux 上额外提示安装 GCC
+    # Extra GCC suggestion on Linux
     if [[ "$os" == "linux" ]]; then
         echo ""
-        info "💡 建议在安装完成后运行 ${CYAN}brew install gcc${NC} 以获得最佳体验。"
+        info "💡 Recommend running ${CYAN}brew install gcc${NC} after installation for the best experience."
     fi
 }
 
-# ========== 完成信息 ==========
+# ========== Completion information ==========
 show_finish_info() {
     local prefix="$1"
     local os="${2:-macos}"
@@ -582,35 +583,35 @@ show_finish_info() {
 
     echo ""
     echo -e "${BOLD}${GREEN}============================================${NC}"
-    echo -e "${BOLD}${GREEN}       Homebrew 安装/配置完成！🍺          ${NC}"
+    echo -e "${BOLD}${GREEN}       Homebrew installation/configuration complete! 🍺${NC}"
     echo -e "${BOLD}${GREEN}============================================${NC}"
     echo ""
-    echo -e "  ${BOLD}安装路径:${NC}    $prefix"
-    echo -e "  ${BOLD}镜像源:${NC}      $MIRROR_NAME"
-    echo -e "  ${BOLD}配置文件:${NC}    $shell_profile"
+    echo -e "  ${BOLD}Install path:${NC}  $prefix"
+    echo -e "  ${BOLD}Mirror:${NC}        $MIRROR_NAME"
+    echo -e "  ${BOLD}Profile:${NC}       $shell_profile"
     echo ""
-    echo -e "${YELLOW}请执行以下命令使配置生效:${NC}"
+    echo -e "${YELLOW}Please run the following command to apply the configuration:${NC}"
     echo ""
     echo -e "  ${CYAN}source $shell_profile${NC}"
     echo ""
-    echo -e "然后验证安装:"
+    echo -e "Then verify the installation:"
     echo ""
     echo -e "  ${CYAN}brew --version${NC}"
     echo -e "  ${CYAN}brew doctor${NC}"
     echo ""
-    echo -e "${BOLD}常用命令:${NC}"
-    echo -e "  ${CYAN}brew install <软件名>${NC}     安装软件"
-    echo -e "  ${CYAN}brew search <关键词>${NC}      搜索软件"
-    echo -e "  ${CYAN}brew update${NC}               更新 Homebrew"
-    echo -e "  ${CYAN}brew upgrade${NC}              升级所有已安装的软件"
-    echo -e "  ${CYAN}brew list${NC}                 列出已安装的软件"
+    echo -e "${BOLD}Common commands:${NC}"
+    echo -e "  ${CYAN}brew install <package>${NC}     Install a package"
+    echo -e "  ${CYAN}brew search <keyword>${NC}      Search for packages"
+    echo -e "  ${CYAN}brew update${NC}                Update Homebrew"
+    echo -e "  ${CYAN}brew upgrade${NC}               Upgrade all installed packages"
+    echo -e "  ${CYAN}brew list${NC}                  List installed packages"
     echo ""
 
     if [[ "$os" == "linux" ]]; then
-        echo -e "${BOLD}Linux 用户推荐:${NC}"
-        echo -e "  ${CYAN}brew install gcc${NC}          安装 GCC（编译软件包可能需要）"
+        echo -e "${BOLD}Recommended for Linux users:${NC}"
+        echo -e "  ${CYAN}brew install gcc${NC}          Install GCC (may be needed to build packages)"
         echo ""
-        echo -e "${BOLD}安装构建依赖（如果尚未安装）:${NC}"
+        echo -e "${BOLD}Install build dependencies (if not already installed):${NC}"
         if command_exists apt-get; then
             echo -e "  ${CYAN}sudo apt-get install build-essential${NC}"
         elif command_exists dnf; then
@@ -625,16 +626,16 @@ show_finish_info() {
         echo ""
     fi
 
-    if [[ "$MIRROR_NAME" != "官方源" ]]; then
-        echo -e "${BOLD}切换回官方源:${NC}"
-        echo -e "  编辑 ${CYAN}$shell_profile${NC}，删除 Homebrew 镜像配置相关行，然后运行:"
+    if [[ "$MIRROR_NAME" != "Official" ]]; then
+        echo -e "${BOLD}Switch back to the official source:${NC}"
+        echo -e "  Edit ${CYAN}$shell_profile${NC}, remove the Homebrew mirror configuration lines, then run:"
         echo -e "  ${CYAN}git -C \"\$(brew --repo)\" remote set-url origin https://github.com/Homebrew/brew${NC}"
         echo -e "  ${CYAN}brew update-reset${NC}"
         echo ""
     fi
 }
 
-# ========== 卸载功能 ==========
+# ========== Uninstall ==========
 uninstall_homebrew() {
     local arch="$1"
     local os="$2"
@@ -643,16 +644,16 @@ uninstall_homebrew() {
 
     echo ""
     echo -e "${BOLD}${RED}============================================${NC}"
-    echo -e "${BOLD}${RED}       Homebrew 卸载程序 🗑️               ${NC}"
+    echo -e "${BOLD}${RED}       Homebrew Uninstaller 🗑️${NC}"
     echo -e "${BOLD}${RED}============================================${NC}"
     echo ""
 
-    # 检查 Homebrew 是否已安装
+    # Check whether Homebrew is installed
     if [[ ! -f "$prefix/bin/brew" ]]; then
-        warn "未检测到 Homebrew 安装（$prefix/bin/brew 不存在）。"
+        warn "Homebrew installation not detected ($prefix/bin/brew not found)."
         echo ""
-        echo -e "如果 Homebrew 安装在其他位置，你可以手动删除相关目录。"
-        echo -e "常见安装位置："
+        echo -e "If Homebrew is installed elsewhere, you can remove the related directories manually."
+        echo -e "Common installation locations:"
         echo -e "  ${CYAN}/opt/homebrew${NC}                  (macOS Apple Silicon)"
         echo -e "  ${CYAN}/usr/local${NC}                     (macOS Intel)"
         echo -e "  ${CYAN}/home/linuxbrew/.linuxbrew${NC}     (Linux)"
@@ -660,89 +661,89 @@ uninstall_homebrew() {
         exit 1
     fi
 
-    info "检测到 Homebrew 安装在: ${BOLD}$prefix${NC}"
+    info "Detected Homebrew installed at: ${BOLD}$prefix${NC}"
     echo ""
 
-    # 列出已安装的软件包数量
+    # Count installed packages
     local formula_count=0
     local cask_count=0
     formula_count=$("$prefix/bin/brew" list --formula 2>/dev/null | wc -l | tr -d ' ') || true
     cask_count=$("$prefix/bin/brew" list --cask 2>/dev/null | wc -l | tr -d ' ') || true
 
     if [[ "$formula_count" -gt 0 || "$cask_count" -gt 0 ]]; then
-        warn "当前已安装 ${BOLD}${formula_count}${NC}${YELLOW} 个 Formula、${BOLD}${cask_count}${NC}${YELLOW} 个 Cask。${NC}"
+        warn "Currently installed: ${BOLD}${formula_count}${NC}${YELLOW} Formula(s), ${BOLD}${cask_count}${NC}${YELLOW} Cask(s).${NC}"
     fi
 
     echo ""
-    echo -e "${BOLD}${YELLOW}⚠️  此操作将执行以下步骤:${NC}"
-    echo -e "  1. 卸载所有已安装的 Cask 应用"
-    echo -e "  2. 卸载所有已安装的 Formula 软件包"
-    echo -e "  3. 删除 Homebrew 安装目录 ($prefix)"
-    echo -e "  4. 清理相关缓存目录"
-    echo -e "  5. 清理 Shell 配置文件中的 Homebrew 环境变量"
+    echo -e "${BOLD}${YELLOW}⚠️  This operation will perform the following steps:${NC}"
+    echo -e "  1. Uninstall all installed Cask applications"
+    echo -e "  2. Uninstall all installed Formula packages"
+    echo -e "  3. Remove the Homebrew installation directory ($prefix)"
+    echo -e "  4. Clean related cache directories"
+    echo -e "  5. Remove Homebrew environment variables from the shell profile"
     echo ""
-    echo -e "${BOLD}${RED}此操作不可逆！${NC}"
+    echo -e "${BOLD}${RED}This operation is irreversible!${NC}"
     echo ""
-    echo -n -e "确认要卸载 Homebrew 吗？请输入 ${RED}yes${NC} 确认: "
+    echo -n -e "Confirm uninstalling Homebrew? Type ${RED}yes${NC} to confirm: "
     read -r confirm
 
     if [[ "$confirm" != "yes" ]]; then
-        info "已取消卸载。"
+        info "Uninstall cancelled."
         exit 0
     fi
 
     echo ""
 
-    # Step 1: 卸载所有 Cask
+    # Step 1: Uninstall all Casks
     if [[ "$cask_count" -gt 0 ]]; then
-        info "正在卸载所有 Cask 应用..."
+        info "Uninstalling all Cask applications..."
         local cask_list
         cask_list=$("$prefix/bin/brew" list --cask 2>/dev/null) || true
         if [[ -n "$cask_list" ]]; then
             echo "$cask_list" | while read -r cask; do
-                echo -e "  ${CYAN}卸载 Cask:${NC} $cask"
+                echo -e "  ${CYAN}Uninstalling Cask:${NC} $cask"
                 "$prefix/bin/brew" uninstall --cask --force "$cask" 2>/dev/null || true
             done
         fi
-        success "Cask 应用卸载完成。"
+        success "Cask applications uninstalled."
     fi
 
-    # Step 2: 卸载所有 Formula
+    # Step 2: Uninstall all Formulae
     if [[ "$formula_count" -gt 0 ]]; then
-        info "正在卸载所有 Formula 软件包..."
+        info "Uninstalling all Formula packages..."
         local formula_list
         formula_list=$("$prefix/bin/brew" list --formula 2>/dev/null) || true
         if [[ -n "$formula_list" ]]; then
             echo "$formula_list" | while read -r formula; do
-                echo -e "  ${CYAN}卸载 Formula:${NC} $formula"
+                echo -e "  ${CYAN}Uninstalling Formula:${NC} $formula"
                 "$prefix/bin/brew" uninstall --formula --force "$formula" 2>/dev/null || true
             done
         fi
-        success "Formula 软件包卸载完成。"
+        success "Formula packages uninstalled."
     fi
 
-    # Step 3: 执行 brew cleanup
-    info "清理 Homebrew 缓存..."
+    # Step 3: Run brew cleanup
+    info "Cleaning Homebrew caches..."
     "$prefix/bin/brew" cleanup --prune=all -s 2>/dev/null || true
 
-    # Step 4: 删除 Homebrew 相关目录
-    info "删除 Homebrew 安装目录..."
+    # Step 4: Remove Homebrew-related directories
+    info "Removing Homebrew installation directories..."
 
-    # 参考官方卸载脚本定义的目录列表
+    # Directory list defined with reference to the official uninstall script
     local homebrew_dirs=()
 
     if [[ "$os" == "linux" ]]; then
-        # Linux: 整个 /home/linuxbrew/.linuxbrew 都是 Homebrew 的
+        # Linux: the entire /home/linuxbrew/.linuxbrew belongs to Homebrew
         homebrew_dirs=(
             "$prefix"
         )
     elif [[ "$arch" == "arm64" ]]; then
-        # Apple Silicon: 整个 /opt/homebrew 都是 Homebrew 的
+        # Apple Silicon: the entire /opt/homebrew belongs to Homebrew
         homebrew_dirs=(
             "$prefix"
         )
     else
-        # Intel Mac: /usr/local 下需要精确删除 Homebrew 相关子目录
+        # Intel Mac: only remove Homebrew-related subdirectories under /usr/local
         homebrew_dirs=(
             "$prefix/Homebrew"
             "$prefix/Caskroom"
@@ -758,7 +759,7 @@ uninstall_homebrew() {
         )
     fi
 
-    # 通用缓存目录
+    # Generic cache directories
     local cache_dirs=()
     if [[ "$os" == "linux" ]]; then
         cache_dirs=(
@@ -774,27 +775,27 @@ uninstall_homebrew() {
 
     for dir in "${homebrew_dirs[@]}"; do
         if [[ -e "$dir" ]]; then
-            echo -e "  ${RED}删除:${NC} $dir"
+            echo -e "  ${RED}Removing:${NC} $dir"
             sudo rm -rf "$dir"
         fi
     done
 
     for dir in "${cache_dirs[@]}"; do
         if [[ -e "$dir" ]]; then
-            echo -e "  ${RED}删除缓存:${NC} $dir"
+            echo -e "  ${RED}Removing cache:${NC} $dir"
             rm -rf "$dir"
         fi
     done
 
-    success "Homebrew 目录清理完成。"
+    success "Homebrew directory cleanup complete."
 
-    # Step 5: 清理 Shell 配置文件中的 Homebrew 相关配置
-    info "清理 Shell 配置文件..."
+    # Step 5: Clean Homebrew-related configuration from the shell profile
+    info "Cleaning shell profile..."
     local shell_profile
     shell_profile="$(get_shell_profile)"
 
     if [[ -f "$shell_profile" ]]; then
-        # 创建备份
+        # Create a backup
         cp "$shell_profile" "${shell_profile}.homebrew_uninstall_backup.$(date +%Y%m%d%H%M%S)"
 
         local temp_file
@@ -802,66 +803,66 @@ uninstall_homebrew() {
         awk '
         /HOMEBREW_BREW_GIT_REMOTE|HOMEBREW_CORE_GIT_REMOTE|HOMEBREW_BOTTLE_DOMAIN|HOMEBREW_API_DOMAIN|HOMEBREW_CASK_GIT_REMOTE/ { next }
         /brew shellenv/ { next }
-        /# Homebrew 镜像/ { next }
-        /# Homebrew 环境配置/ { next }
+        /# Homebrew mirror/ { next }
+        /# Homebrew environment/ { next }
         NF == 0 { blank++ }
         NF > 0 { blank=0 }
         blank <= 1 { print }
         ' "$shell_profile" > "$temp_file" 2>/dev/null || true
         mv "$temp_file" "$shell_profile"
 
-        success "已清理 $shell_profile 中的 Homebrew 相关配置。"
+        success "Cleaned Homebrew-related configuration from $shell_profile."
     fi
 
     echo ""
     echo -e "${BOLD}${GREEN}============================================${NC}"
-    echo -e "${BOLD}${GREEN}       Homebrew 卸载完成！✅               ${NC}"
+    echo -e "${BOLD}${GREEN}       Homebrew uninstall complete! ✅${NC}"
     echo -e "${BOLD}${GREEN}============================================${NC}"
     echo ""
-    echo -e "  ${BOLD}已清理的配置文件:${NC} $shell_profile"
-    echo -e "  ${BOLD}备份文件:${NC} ${shell_profile}.homebrew_uninstall_backup.*"
+    echo -e "  ${BOLD}Cleaned profile:${NC} $shell_profile"
+    echo -e "  ${BOLD}Backup file:${NC} ${shell_profile}.homebrew_uninstall_backup.*"
     echo ""
-    echo -e "${YELLOW}请执行以下命令使配置生效:${NC}"
+    echo -e "${YELLOW}Please run the following command to apply the configuration:${NC}"
     echo ""
     echo -e "  ${CYAN}source $shell_profile${NC}"
     echo ""
-    echo -e "或者直接重新打开终端即可。"
+    echo -e "Or simply reopen your terminal."
     echo ""
 }
 
-# ========== 主流程 ==========
+# ========== Main flow ==========
 main() {
-    # 检测系统
+    # Detect system
     local os arch
     os="$(detect_os)"
     arch="$(detect_arch)"
 
     if [[ "$os" == "macos" ]]; then
-        info "检测到系统: ${BOLD}macOS${NC} (${arch})"
+        info "Detected system: ${BOLD}macOS${NC} (${arch})"
     else
-        info "检测到系统: ${BOLD}Linux${NC} (${arch})"
+        info "Detected system: ${BOLD}Linux${NC} (${arch})"
     fi
 
-    # 处理命令行参数
+    # Handle command-line arguments
     if [[ "${1:-}" == "--uninstall" || "${1:-}" == "-u" ]]; then
         uninstall_homebrew "$arch" "$os"
         exit 0
     fi
 
-    # 选择镜像源
+    # Select mirror
     select_mirror
 
-    # 前置检查
+    # Preflight checks
     preflight_check "$os"
 
-    # 安装 Homebrew
+    # Install Homebrew
     install_homebrew "$arch" "$os"
 
-    # 显示完成信息
+    # Show completion information
     local prefix
     prefix="$(get_homebrew_prefix "$arch" "$os")"
     show_finish_info "$prefix" "$os"
 }
 
-# 运行主流程
+# Run main flow
 main "$@"

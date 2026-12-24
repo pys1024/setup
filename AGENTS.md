@@ -13,14 +13,15 @@ the map below.
 
 | Change area | Update these docs |
 |---|---|
-| Install/symlink/service behavior, `setup.sh` | `docs/installation.md` |
+| Install/symlink/service behavior, `setup.sh`, provisioning | `docs/installation.md`、`docs/environment-inventory.md` |
+| Extending the repository (new tool/skill/task/dotfile/config, agent quick start) | `docs/development.md` plus the owning feature page below |
 | Overall design, data flow, security model | `docs/architecture.md` |
 | Bash/zsh/fish aliases, functions, prompt, git, fzf | `docs/shell.md` |
 | tmux config, scripts, hooks, status bar, session manager | `docs/tmux.md` and `docs/keybindings.md` |
 | agent-tracker server/CLI/MCP/palette/goals/todos/notifications | `docs/agent-tracker.md`、`docs/goals-todos.md` |
-| OpenCode config, plugins, agents/commands, notifier | `docs/opencode.md` |
+| OpenCode config, plugins, agents/commands, global skills, notifier | `docs/opencode.md` |
 | Codex config, MCP, notify, AGENTS | `docs/codex.md` |
-| Ghostty, Yazi, Ranger, Neofetch, Starship, Lazygit, fonts, Sublime, mirrors | `docs/tools.md` |
+| Ghostty, Yazi, Ranger, Fastfetch, Starship, Lazygit, fonts, Sublime, mirrors | `docs/tools.md` |
 | Any keybinding or shortcut | `docs/keybindings.md` plus the owning page |
 | Common failures and diagnostics | `docs/troubleshooting.md` |
 | Docs structure and maintenance rules | `docs/maintenance.md` |
@@ -29,7 +30,7 @@ the map below.
 
 ### Required workflow
 
-1. Read `docs/maintenance.md` and the existing page(s) you are about to change.
+1. Read `docs/development.md`, `docs/maintenance.md`, and the existing page(s) you are about to change.
 2. Update the docs to describe the **new current state** (not just a changelog).
 3. If adding/removing a doc, update `docs/README.md`.
 4. If a keybinding changed, update `docs/keybindings.md` and the owning page.
@@ -60,6 +61,6 @@ workflow for OpenCode agents.
   were active here.
 - **Shell**: the login shell is bash; zsh/fish configs are optional alternatives.
 - **Docs language**: Chinese descriptions with exact English technical terms,
-  paths, and commands.
+  paths, and commands. Script output and comments are English.
 - **Do not overwrite unrelated local/uncommitted work** in this repo (there are
   user-local files and untracked work).
