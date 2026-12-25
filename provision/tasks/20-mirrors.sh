@@ -43,7 +43,7 @@ _mirrors_report_keep() {
 
 _mirrors_report_status() {
     local policy="$1" apt_ok="$2" pip_ok="$3" npm_ok="$4" cargo_ok="$5" rust_ok="$6" brew_ok="$7" go_ok="$8"
-    local host apt_v pip_v npm_v cargo_v rust_v brew_v go_v
+    local host apt_v pip_v npm_v cargo_v rust_v brew_v go_v custom
     host="$(mirror_apt_host)"
     if [[ "$policy" == "official" ]]; then
         apt_v="official"
@@ -55,12 +55,26 @@ _mirrors_report_status() {
         go_v="proxy.golang.org"
     else
         apt_v="${SETUP_MIRROR_PROFILE:-ustc} (${host}/ubuntu)"
+        custom="$(mirror_config_get SETUP_MIRROR_APT_URI "")"
+        [[ -n "$custom" ]] && apt_v="internal (${custom})"
         pip_v="tuna"
+        custom="$(mirror_config_get SETUP_MIRROR_PIP_INDEX_URL "")"
+        [[ -n "$custom" ]] && pip_v="$custom"
         npm_v="https://registry.npmmirror.com"
+        custom="$(mirror_config_get SETUP_MIRROR_NPM_REGISTRY "")"
+        [[ -n "$custom" ]] && npm_v="$custom"
         cargo_v="rsproxy-sparse"
+        custom="$(mirror_config_get SETUP_MIRROR_CARGO_INDEX "")"
+        [[ -n "$custom" ]] && cargo_v="internal (${custom})"
         rust_v="rsproxy"
+        custom="$(mirror_config_get SETUP_MIRROR_RUSTUP_DIST_SERVER "")"
+        [[ -n "$custom" ]] && rust_v="$custom"
         brew_v="${SETUP_MIRROR_PROFILE:-ustc}"
+        custom="$(mirror_config_get SETUP_MIRROR_BREW_BASE_URL "")"
+        [[ -n "$custom" ]] && brew_v="$custom"
         go_v="goproxy.cn"
+        custom="$(mirror_config_get SETUP_MIRROR_GOPROXY "")"
+        [[ -n "$custom" ]] && go_v="$custom"
     fi
     report_set_mirror apt "$apt_v" "$apt_ok"
     report_set_mirror pip "$pip_v" "$pip_ok"

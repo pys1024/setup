@@ -166,15 +166,16 @@
 
 ### 3.5 新增 apt 包/系统服务/代理配置
 
-- apt 包：更新 `apt-packages.tsv`，注意 Ubuntu 22.04/24.04/26.04 包名差异（例如
-  `libncursesw5-dev` 已改为 `libncurses-dev`）；apt 安装/升级统一经 `aptitude`，仅
-  bootstrap aptitude 自身用 `apt-get`；`DEBIAN_FRONTEND=noninteractive`；
+- apt 包：更新 `apt-packages.tsv`，注意 Ubuntu 18.04/20.04/22.04/24.04/26.04 包名/可用性
+  差异（例如 18.04 用 `libncurses5-dev`，20.04+ 用 `libncurses-dev`；`wl-clipboard`
+  仅 20.04+ 可用；用 `ubuntu>=20.04` / `ubuntu<20.04` 条件区分）；apt 安装/升级统一经
+  `aptitude`，仅 bootstrap aptitude 自身用 `apt-get`；`DEBIAN_FRONTEND=noninteractive`；
 - 代理：`provision/tasks/25-proxy.sh` + `provision/templates/{proxychains4,privoxy-config}.*`；
   `/etc/privoxy/config` 写入后用 `privoxy` 服务用户执行 `--config-test`（普通用户无法
   访问 `/var/log/privoxy/logfile` 会误判）；失败回滚须保持原文件 owner/权限；
-- 系统文件写入/恢复：使用 `write_if_changed`/`run_root`；`/etc` 配置备份在
-  `~/.local/state/setup/backups/<timestamp>/`，用户文件备份在
-  `bak_<YYYYmmddHHMMSS>/`。
+- 系统文件写入/恢复：使用 `write_if_changed`/`run_root`；所有用户/系统备份统一在
+  `~/.local/state/setup/backups/<timestamp>/`（保留相对路径），不再写入仓库根
+  `bak_*`。
 
 ## 4. 报告、日志与控制台
 
@@ -183,7 +184,17 @@
 - `--dry-run`：计划/预演，同样不写文件，但 `MISSING`/`UPDATE_AVAILABLE` 表示将执行的
   计划；
 - normal/update：
-  - 控制台：彩色日志 + 底部固定状态区（进度条/Current 任务/Last 命令或日志/累计耗时）；
+  - 控制台：彩色日志 + 底部固定状态区（4 行：与上方滚动输出之间的 `-` 分割线、进度条/
+    Current 任务/Last 命令或日志/累计耗时）；结束报告前也会打印一条分割线；
+  - 镜像配置通过 `mirror.sh` 的 `mirror_config_get` 读取环境变量或 `secrets.env`
+    （`SETUP_MIRROR_APT_URI`、`SETUP_MIRROR_PIP_INDEX_URL`、`SETUP_MIRROR_NPM_REGISTRY`、
+    `SETUP_MIRROR_CARGO_INDEX`、`SETUP_MIRROR_RUSTUP_*`、`SETUP_MIRROR_GOPROXY`、
+    `SETUP_MIRROR_BREW_BASE_URL` 等），新增镜像组件沿用该约定并在 `20-mirrors.sh` 报告；
+  - 联网步骤统一走 `setup_network_refresh` 选择代理（`SETUP_PROXY_URL`/secrets → 标准
+    `*_proxy` 环境变量 → 本机 privoxy 8118 → 直连），使用 `setup_run_network` /
+    `setup_run_network_root` / `setup_curl_fetch` / `setup_curl_probe` / `download_cached`
+    执行；代理失败后最多重试一次直连，凭证在 `[CMD]` 日志中脱敏为 `<redacted>`；
+    新增联网任务不要直接裸调 `curl`/`npm`/`aptitude`；
   - 详细日志：`~/.local/state/setup/logs/<timestamp>.log` + `latest.log`，包含
     `[START]/[END]`、`[TASK]`（start/check/apply/verify/done）、`[CMD]`（命令、
     退出码、耗时及 stdout/stderr 原始输出）、`[ACTION]`（写入/备份/软链/secret 脱敏）；

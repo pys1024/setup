@@ -258,6 +258,52 @@ mirror_npm_apply || fail "keep npm"
 assert_eq "$ENV_BEFORE" "$(sha256sum "$ENV_F" | awk '{print $1}')" "keep env unchanged"
 assert_eq "$NPM_BEFORE" "$(sha256sum "$NPMRC" | awk '{print $1}')" "keep npm unchanged"
 
+# Internal/corporate mirrors via environment and secrets.env
+export SETUP_MIRROR_APT_URI="http://mirrors.corp.example/ubuntu"
+export SETUP_MIRROR_PIP_INDEX_URL="http://pypi.corp.example/simple"
+export SETUP_MIRROR_CARGO_INDEX="sparse+http://cargo.corp.example/index/"
+export SETUP_MIRROR_RUSTUP_DIST_SERVER="http://rust.corp.example"
+export SETUP_MIRROR_GOPROXY="http://go.corp.example,direct"
+export SETUP_MIRROR_BREW_BASE_URL="http://brew.corp.example"
+mkdir -p "$SETUP_CONFIG_DIR"
+printf 'SETUP_MIRROR_NPM_REGISTRY="http://npm.corp.example/"\n' > "$SETUP_CONFIG_DIR/secrets.env"
+chmod 600 "$SETUP_CONFIG_DIR/secrets.env"
+SETUP_MIRROR=cn
+mirror_apt_apply || fail "internal apt mirror failed"
+apt_content="$(cat "$SETUP_APT_SOURCES_LIST")"
+assert_contains "$apt_content" "http://mirrors.corp.example/ubuntu" "internal apt archive"
+assert_contains "$apt_content" "http://mirrors.corp.example/ubuntu-ports" "internal apt ports derived"
+[[ "$apt_content" != *"mirrors.ustc.edu.cn"* && "$apt_content" != *"archive.ubuntu.com"* ]] || fail "internal apt left public hosts"
+MIRROR_LAST_CHANGED=1
+mirror_apt_apply || fail "internal apt second run failed"
+assert_eq "0" "$MIRROR_LAST_CHANGED" "internal apt idempotent"
+
+mirror_pip_apply || fail "internal pip mirror failed"
+pip_content="$(cat "$PIP_CONF")"
+assert_contains "$pip_content" "index-url = http://pypi.corp.example/simple" "internal pip index"
+assert_contains "$pip_content" "trusted-host = pypi.corp.example" "internal pip trusted host derived"
+
+mirror_npm_apply || fail "internal npm mirror failed"
+assert_contains "$(cat "$NPMRC")" "registry=http://npm.corp.example/" "internal npm registry from secrets"
+
+mirror_cargo_apply || fail "internal cargo mirror failed"
+cargo_content="$(cat "$CARGO_CONF")"
+assert_contains "$cargo_content" 'replace-with = "internal"' "internal cargo replace-with"
+assert_contains "$cargo_content" "sparse+http://cargo.corp.example/index/" "internal cargo index"
+assert_contains "$cargo_content" "[build]" "internal cargo keeps custom section"
+[[ "$cargo_content" != *"rsproxy-sparse"* ]] || fail "internal cargo still has rsproxy"
+
+mirror_env_apply || fail "internal env mirror failed"
+env_content="$(cat "$ENV_F")"
+assert_contains "$env_content" 'RUSTUP_DIST_SERVER="http://rust.corp.example"' "internal rustup dist"
+assert_contains "$env_content" 'RUSTUP_UPDATE_ROOT="http://rust.corp.example/rustup"' "internal rustup update root"
+assert_contains "$env_content" 'HOMEBREW_BREW_GIT_REMOTE="http://brew.corp.example/brew.git"' "internal brew base"
+assert_contains "$env_content" 'GOPROXY="http://go.corp.example,direct"' "internal goproxy"
+unset SETUP_MIRROR_APT_URI SETUP_MIRROR_PIP_INDEX_URL SETUP_MIRROR_CARGO_INDEX \
+    SETUP_MIRROR_RUSTUP_DIST_SERVER SETUP_MIRROR_GOPROXY SETUP_MIRROR_BREW_BASE_URL
+rm -f "$SETUP_CONFIG_DIR/secrets.env"
+SETUP_MIRROR=cn
+
 # Task check/apply wiring: mirror task reports and dry-run changes nothing
 source "$PROJECT_ROOT/provision/tasks/20-mirrors.sh"
 report_init

@@ -306,7 +306,7 @@ tmux show-options -gv 'status-format[0]'
 
 ## 5. Yazi
 
-- 版本要求：当前 `Yazi 26.1.4`；opener 必须使用 `%s`/`%s1`/`%d1`，旧 `$@`/`$1`
+- 版本要求：当前 `Yazi 26.9.1`；opener 必须使用 `%s`/`%s1`/`%d1`，旧 `$@`/`$1`
   在新版可能失效；
 - 插件升级：
   ```bash
@@ -326,7 +326,19 @@ tmux show-options -gv 'status-format[0]'
   print("TOML OK")
   PY
   ```
-- 如果 Yazi 里 `o`/`Enter` 无反应，先检查 opener 语法与 `package.toml` 插件。
+- 如果 Yazi 里 `o`/`Enter` 无反应，先检查 opener 语法与 `package.toml` 插件；
+- 启动报 `Failed to parse config ... keymap.toml` / `must be 1-20 characters in kebab-case`：
+  删除 `keymap.toml`/`theme.toml` 顶层 `"$schema"` 行（Yazi 26.9+ 不接受该键）；
+- 旧版自定义 keymap 中的 `tasks_show`、`close_input`、`[completion]`、`help` 的
+  `filter`、`shell --confirm`、`copy dirname` 等在当前 Yazi 26.9.1 已失效/更名；当前
+  `keymap.toml` 只保留 `[mgr] prepend_keymap` 的最小增量，其余使用默认键位；
+- Ranger 启动报 `FileNotFoundError: .../.sconfig/ranger/rc.conf`：已移除仓库
+  `rc.conf` 对 `~/.sconfig/ranger/rc.conf` 的无条件 `source`；若本地需要私有覆盖请自行
+  确认文件存在；
+- Ranger 单键快捷键失效或需要再按一个键（如 `l` 不能进入目录、`t` 不能切换 tag）：
+  Ranger keymap 不支持同一个键同时作为单键命令和前缀，新增 `lv`/`lq`/`to`/`tu` 等
+  序列会覆盖原有 `l`/`t` 单键绑定；仓库现已恢复 Ranger 默认键位，只保留 `<C-g>` 与
+  `gF` 两个不冲突扩展。
 
 ## 6. Ghostty
 
@@ -350,10 +362,9 @@ ghostty +validate-config --config-file="$HOME/.config/ghostty/config"
 - `setup.sh` 是幂等 provisioning 入口（默认 ensure；`--update` 升级；`--dry-run`
   不落盘）；新架构/分组/镜像/代理见 [installation.md](./installation.md) 与
   [environment-inventory.md](./environment-inventory.md)；
-- 旧目标备份：
-  - 用户文件/软链在 `bak_<timestamp>/`（`SETUP_BACKUP_DIR`）；
-  - 系统配置（apt 源、proxychains4/privoxy 等）在
-    `~/.local/state/setup/backups/<timestamp>/`；
+- 旧目标备份统一在 `~/.local/state/setup/backups/<timestamp>/`（`home/...`、
+  `etc/...` 相对路径；`SETUP_BACKUP_DIR`/`SETUP_STATE_BACKUP_DIR` 可覆盖），仓库根不再
+  产生 `bak_*` 目录；
 - 日志与可读报告在 `~/.local/state/setup/logs/`、`reports/`（`--dry-run` 不写）；
   最新日志可直接看 `~/.local/state/setup/logs/latest.log`，其中包含任务步骤、执行过的
   命令/退出码/耗时及其 stdout/stderr 输出、文件写入/备份/软链等操作记录；最新可读报告
@@ -399,8 +410,11 @@ cat /etc/proxychains4.conf
 ```
 
 - 代理链未就绪时先运行 `./setup.sh --only proxy`，按报告完成 secrets/GUI/手动步骤后重跑；
-  `setup.sh` 的下载/安装步骤会先尝试可用的本地 privoxy，否则清除继承的代理环境变量直连，
-  并忽略 `.gitconfig` 中的 8118 代理，避免代理未启动时卡住；
+  `setup.sh` 联网步骤的代理优先级为：`SETUP_PROXY_URL`（环境变量或 secrets）→ 标准
+  `http_proxy`/`https_proxy`/`all_proxy`（大小写）→ 本机 privoxy 8118 → 直连；配置了代理时
+  先尝试代理，失败后最多再直连一次（`SETUP_NETWORK_RETRY_DIRECT=0` 可关闭）；本地回环代理
+  端口未监听则自动忽略，避免残留 `mproxy` 环境卡住；仍不可达时只报告 `[FAIL]`/任务失败并继续
+  其他任务，不无限重试；`.gitconfig` 的 8118 代理仍忽略，避免代理未启动时 git 卡住；
 - 需要临时直连：`munproxy` 或 `git -c http.proxy= -c https.proxy= ...`；
 - 如确实不需要全局 git 代理，可取消：
   ```bash
@@ -414,9 +428,28 @@ cat /etc/proxychains4.conf
 - **只读查看环境状态**：运行 `./setup.sh --check`（或 `--status`），输出当前状态报告
   且不写任何文件/不执行安装；与 `--dry-run` 的区别是 `--check` 只展示当前状态
   （含 `UPDATE_AVAILABLE`），`--dry-run` 展示将执行的计划；
-- **彩色输出/进度条/耗时**：终端下底部固定 3 行显示进度条、当前任务、最近日志/命令与
-  累计耗时，命令输出在上方滚动；重定向到文件或 CI 时自动纯文本，日志文件不写 ANSI
-  颜色码；需要关闭颜色用 `--no-color`，需要关闭固定状态区用 `SETUP_NO_UI=1`；
+- **彩色输出/进度条/耗时**：终端下底部固定 4 行：`-` 分割线 + 进度条 + 当前任务 +
+  最近日志/命令与累计耗时，命令输出在上方滚动；结束报告前也会打印分割线；重定向到文件
+  或 CI 时自动纯文本，日志文件不写 ANSI 颜色码；需要关闭颜色用 `--no-color`，需要关闭
+  固定状态区用 `SETUP_NO_UI=1`；
+- **公司内网/外网不可达（内部 Proxy）**：在 shell 中 `export SETUP_PROXY_URL=http://proxy.corp:8080`
+  （或写入 `~/.config/setup/secrets.env` 的 `SETUP_PROXY_URL=...`），也可使用标准
+  `http_proxy`/`https_proxy`/`all_proxy` 环境变量；代理失败会再直连一次，仍不可达则记录
+  `[FAIL]`/任务失败并继续其余任务；日志中凭证会脱敏。公司已有 HTTP(S) Proxy 时加
+  `--skip proxy` 跳过 Clash/proxychains4/privoxy 本地代理链；完整配置示例见
+  [installation.md §2.4](./installation.md#24-镜像与代理)；
+- **公司内部 apt/pip/npm/cargo 等镜像**：设置 `SETUP_MIRROR_APT_URI`、
+  `SETUP_MIRROR_PIP_INDEX_URL`、`SETUP_MIRROR_NPM_REGISTRY`、`SETUP_MIRROR_CARGO_INDEX`
+  （可选 rustup/brew/go 变量）；可 `export` 或写入 `~/.config/setup/secrets.env`
+  （环境变量优先），默认 `./setup.sh` 的 `cn` 策略即使用内部镜像。示例和完整变量表见
+  [installation.md §2.4.2](./installation.md#24-镜像与代理) 与
+  [environment-inventory.md §3](./environment-inventory.md#3-镜像)；`--mirror official`
+  会恢复官方源，管理员已手工配好内部源且不希望脚本改写时用 `./setup.sh --mirror keep`，
+  纯内网但 apt 镜像未配置时可用 `--mirror auto` 探测（建议直接显式 `--mirror cn`）；
+- **Ubuntu 18.04/20.04 兼容**：18.04 自动使用 `libncurses5-dev` 并跳过 `wl-clipboard`，
+  Java 回退到可用 OpenJDK；18.04 的 glibc 2.27 无法运行官方 Node >=18 二进制，
+  `node` 任务默认安装 Node 16（可用 `SETUP_NODE_VERSION` 覆盖）；20.04+ 使用 Node LTS，
+  且 `wl-clipboard` 可用；
 - **`--dry-run` 与 no-op**：`--dry-run` 不写任何文件；ensure 第二次运行应无
   `INSTALLED/UPDATED/CONFIGURED` 变化（只允许写 `~/.local/state/setup/` 报告日志）；
 - **sudo 密码/中途提示**：normal/update 运行开始时会提示一次 sudo 密码并后台保活
@@ -431,9 +464,11 @@ cat /etc/proxychains4.conf
 - **provider 重复/冲突**：同一工具只应由一个 provider 管理；已存在的外部工具会跳过并
   在报告的 Tools 表显示实际 provider/path；如要用首选 provider 迁移，先手动卸载旧来源
   再重跑（不自动删除用户工具）；
-- **镜像配置未生效**：`mirrors` 任务写的是用户本地文件，运行
-  `./setup.sh --only mirrors --dry-run` 查看计划；检查 `~/.config/setup/env.sh`
-  是否被当前 shell source（新开 shell 或 `source ~/.config/setup/env.sh`）；
+- **镜像配置未生效**：先确认 `SETUP_MIRROR_*` 是在环境变量或 `~/.config/setup/secrets.env`
+  中设置（不要写到会被 `mirrors` 任务重写的 `~/.config/setup/env.sh`）；运行
+  `./setup.sh --only mirrors --dry-run` 查看计划，再 `./setup.sh --only mirrors` 应用；
+  `env.sh` 生成的 `RUSTUP_DIST_SERVER`/`GOPROXY`/`HOMEBREW_*` 需新开 shell 或
+  `source ~/.config/setup/env.sh` 才能在当前 shell 生效；
 - **WSL 无 systemd / 无 Windows 字体权限**：对应任务跳过或返回待人工提示，不视为
   失败；按提示手动启动服务/复制字体后重跑。
 

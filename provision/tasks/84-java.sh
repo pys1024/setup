@@ -7,7 +7,7 @@ _java_candidates() {
         tr ' ' '\n' <<< "$SETUP_JAVA_PACKAGES"
         return 0
     fi
-    printf '%s\n' openjdk-21-jdk openjdk-17-jdk
+    printf '%s\n' openjdk-21-jdk openjdk-17-jdk openjdk-11-jdk openjdk-8-jdk
 }
 
 _java_installed_candidate() {
@@ -82,4 +82,4 @@ task_java_verify() {
     return 1
 }
 
-task_register java java 1 "system,mirrors" "Install OpenJDK JDK (auto 21 -> 17 fallback)" 1
+task_register java java 1 "system,mirrors" "Install OpenJDK JDK (auto 21 -> 17 -> 11 -> 8 fallback)" 1

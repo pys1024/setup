@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional Docker integration matrix for Ubuntu 22.04 / 24.04 / 26.04.
+# Optional Docker integration matrix for Ubuntu 18.04 / 20.04 / 22.04 / 24.04 / 26.04.
 # Requires: docker daemon access + network (for image pull).
 # Default runs fast --dry-run / no-side-effect checks; --full also runs a real ensure
 # (slow, needs network/sudo inside container; proxy/user-action steps may exit 3).
@@ -13,7 +13,7 @@ for arg in "$@"; do
         --full) FULL=1 ;;
         -h|--help)
             echo "Usage: $0 [--dry-run-only|--full]"
-            echo "  --dry-run-only  run dry-run/no-write checks in Ubuntu 22.04/24.04/26.04 containers (default)"
+            echo "  --dry-run-only  run dry-run/no-write checks in Ubuntu 18.04/20.04/22.04/24.04/26.04 containers (default)"
             echo "  --full          additionally run a real ensure inside containers (network/sudo/long)"
             exit 0
             ;;
@@ -33,7 +33,7 @@ if ! docker info >/dev/null 2>&1; then
     exit 0
 fi
 
-IMAGES="${SETUP_DOCKER_IMAGES:-ubuntu:22.04 ubuntu:24.04 ubuntu:26.04}"
+IMAGES="${SETUP_DOCKER_IMAGES:-ubuntu:18.04 ubuntu:20.04 ubuntu:22.04 ubuntu:24.04 ubuntu:26.04}"
 failures=0
 for image in $IMAGES; do
     echo "=== Docker matrix: $image ==="

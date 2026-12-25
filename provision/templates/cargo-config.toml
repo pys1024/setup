@@ -1,6 +1,7 @@
 [registry]
 default = "rsproxy-sparse"
 #default = "tuna"
+# Internal mirror override: SETUP_MIRROR_CARGO_INDEX="sparse+http://mirror.corp/index/"
 [source.crates-io]
 #replace-with = 'tuna'
 replace-with = 'rsproxy-sparse'

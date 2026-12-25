@@ -43,7 +43,7 @@ tmux
 | [superpowers/plans/2026-12-23-linux-provisioning.md](./superpowers/plans/2026-12-23-linux-provisioning.md) | Linux provisioning 实现计划（任务拆解、接口、测试与验收步骤） |
 | [shell.md](./shell.md) | bash（主）、zsh/fish（可选）、别名/函数、fzf、git、vim/inputrc、prompt、镜像 |
 | [tmux.md](./tmux.md) | tmux 配置原理、hooks、状态栏、脚本、session manager、clipboard、scratch/watch/unread |
-| [keybindings.md](./keybindings.md) | 快捷键总表：tmux、agent palette、OpenCode、fzf、zsh、vim、Yazi、Ranger、Ghostty |
+| [keybindings.md](./keybindings.md) | 快捷键总表：tmux、agent palette、OpenCode、fzf、Bash/zsh、vim、Yazi、Ranger、Lazygit、Ghostty |
 | [agent-tracker.md](./agent-tracker.md) | agent-tracker 架构、service、CLI/MCP、palette、goals/todos、通知/WSL、Linux 补丁、数据路径 |
 | [goals-todos.md](./goals-todos.md) | Goals/Threads/Todos 详细使用指南：概念、数据模型、CLI、palette 键位、典型流程、work-status 显示与排查 |
 | [opencode.md](./opencode.md) | OpenCode 配置、provider/MCP、插件、agents/commands、notifier、AGENTS、键位 |

@@ -8,7 +8,12 @@ export SETUP_BACKUP_DIR="$TEST_TMP/backup"
 export SETUP_CACHE_DIR="$TEST_TMP/cache"
 export SETUP_STATE_BACKUP_DIR="$TEST_TMP/state-backup"
 assert_eq "$SETUP_STATE_BACKUP_DIR" "$(_backup_root_for_path /etc/apt/sources.list)" "system backup root is state dir"
-assert_eq "$SETUP_BACKUP_DIR" "$(_backup_root_for_path "$HOME/.npmrc")" "user backup root is repo bak dir"
+assert_eq "$SETUP_BACKUP_DIR" "$(_backup_root_for_path "$HOME/.npmrc")" "user backup root"
+
+# default backup roots are centralized under the state backups directory
+read -r default_user_backup default_system_backup <<< "$(env -u SETUP_BACKUP_DIR -u SETUP_STATE_BACKUP_DIR -u SETUP_STATE_DIR XDG_STATE_HOME="$TEST_TMP/default-state" bash -c 'source "$1"; printf "%s %s\n" "$SETUP_BACKUP_DIR" "$SETUP_STATE_BACKUP_DIR"' _ "$PROJECT_ROOT/provision/lib/common.sh")"
+assert_eq "$default_system_backup" "$default_user_backup" "default backup roots unified"
+assert_contains "$default_user_backup" "$TEST_TMP/default-state/setup/backups/" "default backup under state dir"
 
 # write_if_changed: create, mode, unchanged returns 1 without new backup
 F="$WORK/conf.txt"
@@ -115,6 +120,76 @@ rc=$?
 set -e
 assert_status 1 "$rc" "checksum mismatch"
 
+# configured corporate proxy is honored (credential redacted, no_proxy kept)
+CORP_LOG="$TEST_TMP/corp-curl.log"
+: > "$CORP_LOG"
+export CORP_LOG
+mock_cmd curl <<'EOF'
+#!/usr/bin/env bash
+printf '%s|%s|%s\n' "${http_proxy:-}" "${https_proxy:-}" "${no_proxy:-}" >> "$CORP_LOG"
+printf 'corp-body'
+EOF
+CORP_CMD_LOG="$TEST_TMP/corp.log"
+: > "$CORP_CMD_LOG"
+corp_body="$(HTTPS_PROXY="http://user:secret@proxy.corp.example:8080" no_proxy="internal.example" NO_PROXY="internal.example" \
+    SETUP_LOG_FILE="$CORP_CMD_LOG" setup_curl_fetch "https://example.test/corp")" || fail "corp proxy fetch failed"
+assert_eq "corp-body" "$corp_body" "corp proxy fetch body"
+assert_eq "1" "$(wc -l < "$CORP_LOG" | tr -d ' ')" "corp proxy single attempt"
+assert_contains "$(cat "$CORP_LOG")" "http://user:secret@proxy.corp.example:8080" "proxy env propagated"
+assert_contains "$(cat "$CORP_LOG")" "internal.example" "no_proxy propagated"
+[[ "$(cat "$CORP_CMD_LOG")" != *"secret"* ]] || fail "proxy credentials leaked to log"
+
+# proxy failure falls back to direct once
+FALLBACK_LOG="$TEST_TMP/fallback-curl.log"
+: > "$FALLBACK_LOG"
+export FALLBACK_LOG
+mock_cmd curl <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${http_proxy:-direct}" >> "$FALLBACK_LOG"
+if [[ -n "${http_proxy:-}" ]]; then exit 7; fi
+printf 'direct-body'
+EOF
+fallback_body="$(SETUP_PROXY_URL="http://proxy.corp.example:8080" setup_curl_fetch "https://example.test/corp-fallback")" || fail "proxy/direct fallback failed"
+assert_eq "direct-body" "$fallback_body" "fallback body"
+assert_eq "2" "$(wc -l < "$FALLBACK_LOG" | tr -d ' ')" "proxy then direct fallback"
+assert_contains "$(cat "$FALLBACK_LOG")" "http://proxy.corp.example:8080" "proxy attempt used proxy"
+assert_contains "$(cat "$FALLBACK_LOG")" "direct" "direct attempt cleared proxy"
+
+# network command fallback and final failure are reported
+NET_LOG="$TEST_TMP/net.log"
+: > "$NET_LOG"
+export NET_LOG
+mock_cmd netcmd <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${http_proxy:-direct}" >> "$NET_LOG"
+if [[ -n "${http_proxy:-}" ]]; then exit 9; fi
+printf 'net-direct-ok'
+EOF
+net_out="$(SETUP_PROXY_URL="http://proxy.corp.example:8080" setup_run_network netcmd 2>/dev/null)" || fail "network command fallback failed"
+assert_eq "net-direct-ok" "$net_out" "network command direct body"
+assert_eq "2" "$(wc -l < "$NET_LOG" | tr -d ' ')" "network command tries proxy then direct"
+NET_FAIL="$TEST_TMP/net-fail.log"
+: > "$NET_FAIL"
+export NET_FAIL
+mock_cmd netfail <<'EOF'
+#!/usr/bin/env bash
+printf 'netfail %s\n' "${http_proxy:-direct}" >> "$NET_FAIL"
+exit 9
+EOF
+rc=0
+set +e
+net_fail_out="$(SETUP_PROXY_URL="http://proxy.corp.example:8080" setup_run_network netfail 2>&1)"
+rc=$?
+set -e
+assert_status 9 "$rc" "network command failure status preserved"
+assert_contains "$net_fail_out" "proxy and direct" "network command final error reported"
+assert_eq "2" "$(wc -l < "$NET_FAIL" | tr -d ' ')" "network command failure tries both modes"
+
+# remote proxy env is preserved for network commands; dead loopback is ignored
+remote_env="$(HTTPS_PROXY="http://proxy.corp.example:8080" setup_run_network env)"
+assert_contains "$remote_env" "http_proxy=http://proxy.corp.example:8080" "http_proxy normalized from https_proxy"
+assert_contains "$remote_env" "HTTPS_PROXY=http://proxy.corp.example:8080" "https_proxy preserved"
+
 # detailed action/command logging
 DETAIL_LOG="$TEST_TMP/detail.log"
 : > "$DETAIL_LOG"
@@ -162,6 +237,10 @@ assert_contains "$(SETUP_FORCE_COLOR=1 setup_color yellow)" $'\033[1;33m' "yello
 cached_color="$(SETUP_STDOUT_TTY=1 setup_color green)"
 assert_contains "$cached_color" $'\033[1;32m' "cached tty color works in command substitution"
 assert_contains "$(SETUP_FORCE_COLOR=1 setup_log_warn "warn demo" 2>&1)" $'\033[1;33m' "warning yellow"
+
+# divider helpers
+assert_eq "----------" "$(setup_divider_text 10)" "divider width"
+assert_eq "--------" "$(SETUP_NO_COLOR=1 setup_print_divider 8)" "print divider plain"
 
 # sudo: prime once, keepalive, and never prompt again after failed auth
 SUDO_LOG="$TEST_TMP/sudo.log"

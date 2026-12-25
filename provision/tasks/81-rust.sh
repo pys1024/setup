@@ -13,13 +13,20 @@ _rust_installed() {
 }
 
 _rust_install() {
-    local home url installer
+    local home url installer dist update_root
     home="$(_rust_cargo_home)"
-    url="${RUSTUP_INIT_URL:-https://rsproxy.cn/rustup-init.sh}"
-    setup_log_info "Downloading and installing Rust toolchain (rustup/rsproxy)..."
+    if declare -F mirror_rustup_dist_server >/dev/null 2>&1; then
+        dist="$(mirror_rustup_dist_server)"
+        update_root="$(mirror_rustup_update_root)"
+    else
+        dist="https://rsproxy.cn"
+        update_root="https://rsproxy.cn/rustup"
+    fi
+    url="${RUSTUP_INIT_URL:-${dist}/rustup-init.sh}"
+    setup_log_info "Downloading and installing Rust toolchain (rustup)..."
     installer="$(setup_curl_fetch "$url")" || return 1
     setup_run_network env CARGO_HOME="$home" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
-        RUSTUP_DIST_SERVER="https://rsproxy.cn" RUSTUP_UPDATE_ROOT="https://rsproxy.cn/rustup" \
+        RUSTUP_DIST_SERVER="$dist" RUSTUP_UPDATE_ROOT="$update_root" \
         GIT_CONFIG_GLOBAL=/dev/null \
         /bin/sh -s -- -y --no-modify-path <<< "$installer" || return 1
     _rust_installed

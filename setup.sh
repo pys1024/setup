@@ -111,6 +111,12 @@ setup_main() {
     trap 'setup_cleanup' EXIT
     _setup_log_raw "START" "args=${raw_args:-<none>} cwd=$PWD user=$(id -un 2>/dev/null || echo "${USER:-unknown}") host=$(hostname 2>/dev/null || echo unknown) pid=$$"
     setup_log_info "Starting provisioning: mode=${SETUP_MODE} mirror=${SETUP_MIRROR} only=${SETUP_ONLY:-<default>} skip=${SETUP_SKIP:-<none>}"
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_log_info "Network: configured proxy source=${SETUP_NET_PROXY_SOURCE:-unknown}; direct fallback enabled (SETUP_NETWORK_RETRY_DIRECT=${SETUP_NETWORK_RETRY_DIRECT:-1})"
+    else
+        setup_log_info "Network: direct (no configured proxy)"
+    fi
     setup_ui_render
 
     setup_sudo_prime
@@ -134,6 +140,7 @@ setup_main() {
 
     if [[ "${SETUP_DRY_RUN:-0}" == "1" ]]; then
         setup_ui_cleanup
+        setup_print_divider "${COLUMNS:-80}"
         report_print
         if [[ "${SETUP_REPORT_JSON:-}" == "-" ]]; then
             report_json_write -
@@ -161,6 +168,7 @@ setup_main() {
     fi
 
     setup_ui_cleanup
+    setup_print_divider "${COLUMNS:-80}"
     report_print
     if [[ -n "${SETUP_LOG_FILE:-}" ]]; then
         SETUP_REPORT_PLAIN=1 report_print >> "$SETUP_LOG_FILE"

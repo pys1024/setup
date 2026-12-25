@@ -19,7 +19,7 @@ cd ~/setup
 
 All options support short and long forms (for example `-c/--check`, `-u/--update`,
 `-d/--dry-run`, `-o/--only`, `-s/--skip`; see `./setup.sh -h`). `setup.sh` is an
-idempotent provisioning entry point for Ubuntu 22.04/24.04/26.04 and WSL Ubuntu:
+idempotent provisioning entry point for Ubuntu 18.04/20.04/22.04/24.04/26.04 and WSL Ubuntu:
 
 - groups/tasks with dependency-aware `--only/--skip`, default vs optional groups;
 - apt base/system packages via `aptitude`; CLI tools prefer Linuxbrew (no duplicate

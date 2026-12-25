@@ -2,8 +2,32 @@
 # Mirror configuration helpers.
 # shellcheck shell=bash
 
+# Read a mirror setting from the environment first, then secrets.env.
+mirror_config_get() {
+    local key="$1" default="${2:-}" val=""
+    val="${!key:-}"
+    if [[ -z "$val" ]] && declare -F secrets_get >/dev/null 2>&1; then
+        val="$(secrets_get "$key" 2>/dev/null || true)"
+    fi
+    if [[ -n "$val" ]]; then
+        printf '%s' "$val"
+    else
+        printf '%s' "$default"
+    fi
+}
+
+_mirror_uri_host() {
+    local uri="$1"
+    if [[ "$uri" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:]+) ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    fi
+}
+
 mirror_probe() {
-    if command_exists curl && curl -fsI --connect-timeout 3 https://mirrors.ustc.edu.cn/ubuntu/ >/dev/null 2>&1; then
+    local probe_uri
+    probe_uri="$(mirror_config_get SETUP_MIRROR_APT_URI "https://mirrors.ustc.edu.cn/ubuntu/")"
+    probe_uri="${probe_uri%/}/"
+    if command_exists curl && setup_curl_probe "$probe_uri"; then
         printf 'cn'
     else
         printf 'official'
@@ -27,27 +51,123 @@ mirror_apt_host() {
     esac
 }
 
+mirror_brew_base_url() {
+    local base
+    base="$(mirror_config_get SETUP_MIRROR_BREW_BASE_URL "")"
+    if [[ -n "$base" ]]; then
+        printf '%s' "${base%/}"
+    else
+        printf 'https://%s' "$(mirror_apt_host)"
+    fi
+}
+
+mirror_rustup_dist_server() {
+    local custom policy dist
+    policy="${SETUP_MIRROR:-cn}"
+    if [[ "$policy" == "auto" ]] && declare -F mirror_policy >/dev/null 2>&1; then
+        policy="$(mirror_policy)"
+    fi
+    if [[ "$policy" == "official" ]]; then
+        printf '%s' "https://static.rust-lang.org"
+        return 0
+    fi
+    custom="$(mirror_config_get SETUP_MIRROR_RUSTUP_DIST_SERVER "")"
+    if [[ -n "$custom" ]]; then
+        printf '%s' "${custom%/}"
+        return 0
+    fi
+    dist="https://rsproxy.cn"
+    printf '%s' "$dist"
+}
+
+mirror_rustup_update_root() {
+    local custom dist
+    custom="$(mirror_config_get SETUP_MIRROR_RUSTUP_UPDATE_ROOT "")"
+    if [[ -n "$custom" ]]; then
+        printf '%s' "${custom%/}"
+        return 0
+    fi
+    dist="$(mirror_rustup_dist_server)"
+    printf '%s/rustup' "$dist"
+}
+
+mirror_goproxy() {
+    local custom policy
+    policy="${SETUP_MIRROR:-cn}"
+    if [[ "$policy" == "auto" ]] && declare -F mirror_policy >/dev/null 2>&1; then
+        policy="$(mirror_policy)"
+    fi
+    if [[ "$policy" == "official" ]]; then
+        printf 'https://proxy.golang.org,direct'
+        return 0
+    fi
+    custom="$(mirror_config_get SETUP_MIRROR_GOPROXY "")"
+    if [[ -n "$custom" ]]; then
+        printf '%s' "$custom"
+        return 0
+    fi
+    printf 'https://goproxy.cn,direct'
+}
+
+_mirror_apt_custom_uri() {
+    local kind="$1" archive security ports
+    archive="$(mirror_config_get SETUP_MIRROR_APT_URI "")"
+    [[ -n "$archive" ]] || return 1
+    archive="${archive%/}"
+    case "$kind" in
+        security)
+            security="$(mirror_config_get SETUP_MIRROR_APT_SECURITY_URI "")"
+            printf '%s' "${security:-$archive}"
+            ;;
+        ports)
+            ports="$(mirror_config_get SETUP_MIRROR_APT_PORTS_URI "")"
+            if [[ -n "$ports" ]]; then
+                printf '%s' "${ports%/}"
+            elif [[ "$archive" == */ubuntu ]]; then
+                printf '%s/ubuntu-ports' "${archive%/ubuntu}"
+            elif [[ "$archive" == */ubuntu-ports ]]; then
+                printf '%s' "$archive"
+            else
+                printf '%s/ubuntu-ports' "$archive"
+            fi
+            ;;
+        *) printf '%s' "$archive" ;;
+    esac
+}
+
 _mirror_apt_desired_uri() {
-    local policy="$1" kind="$2" host="$3"
+    local policy="$1" kind="$2" host="$3" custom
     if [[ "$policy" == "official" ]]; then
         case "$kind" in
             ports) printf 'http://ports.ubuntu.com/ubuntu-ports' ;;
             security) printf 'http://security.ubuntu.com/ubuntu/' ;;
             *) printf 'http://archive.ubuntu.com/ubuntu/' ;;
         esac
-    else
-        case "$kind" in
-            ports) printf 'https://%s/ubuntu-ports' "$host" ;;
-            *) printf 'https://%s/ubuntu' "$host" ;;
-        esac
+        return 0
     fi
+    if custom="$(_mirror_apt_custom_uri "$kind")"; then
+        printf '%s' "$custom"
+        return 0
+    fi
+    case "$kind" in
+        ports) printf 'https://%s/ubuntu-ports' "$host" ;;
+        *) printf 'https://%s/ubuntu' "$host" ;;
+    esac
 }
 
 _mirror_apt_is_managed_uri() {
-    local uri="$1" host="$2" candidate
+    local uri="$1" host="$2" candidate custom_uri custom_host
     for candidate in archive.ubuntu.com security.ubuntu.com ports.ubuntu.com \
         mirrors.ustc.edu.cn mirrors.tuna.tsinghua.edu.cn mirrors.aliyun.com "$host"; do
         [[ -n "$candidate" && "$uri" == *"$candidate"* ]] && return 0
+    done
+    for candidate in SETUP_MIRROR_APT_URI SETUP_MIRROR_APT_SECURITY_URI SETUP_MIRROR_APT_PORTS_URI; do
+        custom_uri="$(mirror_config_get "$candidate" "")"
+        [[ -n "$custom_uri" ]] || continue
+        custom_host="$(_mirror_uri_host "$custom_uri")"
+        if [[ "$uri" == "${custom_uri%/}"* || ( -n "$custom_host" && "$uri" == *"$custom_host"* ) ]]; then
+            return 0
+        fi
     done
     return 1
 }
@@ -161,9 +281,9 @@ _mirror_restore_file() {
 
 mirror_apt_validate() {
     if command_exists aptitude; then
-        run_root env DEBIAN_FRONTEND=noninteractive aptitude update
+        setup_run_network_root DEBIAN_FRONTEND=noninteractive aptitude update
     else
-        run_root env DEBIAN_FRONTEND=noninteractive apt-get update
+        setup_run_network_root DEBIAN_FRONTEND=noninteractive apt-get update
     fi
 }
 
@@ -269,7 +389,18 @@ _mirror_pip_desired_content() {
         done < "$file"
     fi
     if [[ "$policy" == "cn" ]]; then
-        local -a managed=("index-url = https://pypi.tuna.tsinghua.edu.cn/simple" "trusted-host = pypi.tuna.tsinghua.edu.cn")
+        local index_url trusted_host custom_index
+        custom_index="$(mirror_config_get SETUP_MIRROR_PIP_INDEX_URL "")"
+        if [[ -n "$custom_index" ]]; then
+            index_url="$custom_index"
+            trusted_host="$(mirror_config_get SETUP_MIRROR_PIP_TRUSTED_HOST "")"
+            [[ -n "$trusted_host" ]] || trusted_host="$(_mirror_uri_host "$index_url")"
+        else
+            index_url="https://pypi.tuna.tsinghua.edu.cn/simple"
+            trusted_host="$(mirror_config_get SETUP_MIRROR_PIP_TRUSTED_HOST pypi.tuna.tsinghua.edu.cn)"
+        fi
+        local -a managed=("index-url = $index_url")
+        [[ -n "$trusted_host" ]] && managed+=("trusted-host = $trusted_host")
         local inserted=0
         if [[ "$has_global" == "1" ]]; then
             for line in "${preserved[@]}"; do
@@ -377,7 +508,12 @@ mirror_pip_apply() {
 }
 
 _mirror_npm_target() {
-    local policy="$1"
+    local policy="$1" custom
+    custom="$(mirror_config_get SETUP_MIRROR_NPM_REGISTRY "")"
+    if [[ "$policy" != "official" && -n "$custom" ]]; then
+        printf '%s' "$custom"
+        return 0
+    fi
     if [[ "$policy" == "official" ]]; then
         printf 'https://registry.npmjs.org/'
     else
@@ -443,6 +579,23 @@ mirror_npm_apply() {
     return 0
 }
 
+_mirror_cargo_internal_content() {
+    local index="$1"
+    cat <<EOF
+[registry]
+default = "internal"
+[source.crates-io]
+replace-with = "internal"
+[source.internal]
+registry = "${index}"
+[registries.internal]
+index = "${index}"
+
+[net]
+git-fetch-with-cli = true
+EOF
+}
+
 _mirror_cargo_official_content() {
     cat <<'EOF'
 [source.crates-io]
@@ -459,12 +612,14 @@ registry
 source.crates-io
 source.rsproxy
 source.rsproxy-sparse
+source.internal
 source.tuna
 source.ustc
 source.aliyun
 source.rustcc
 registries.rsproxy
 registries.rsproxy-sparse
+registries.internal
 registries.tuna
 registries.ustc
 registries.aliyun
@@ -508,9 +663,15 @@ mirror_cargo_apply() {
     local file="$cargo_dir/config.toml"
     local template="$SETUP_REPO_ROOT/provision/templates/cargo-config.toml"
     [[ -r "$template" ]] || { setup_log_error "missing cargo template"; return 1; }
-    local custom content
+    local custom content custom_index
     custom="$(_mirror_cargo_custom_lines "$file")"
-    if [[ "$policy" == "cn" ]]; then
+    custom_index="$(mirror_config_get SETUP_MIRROR_CARGO_INDEX "")"
+    if [[ "$policy" == "cn" && -n "$custom_index" ]]; then
+        content="$(_mirror_cargo_internal_content "$custom_index")"
+        if [[ -n "$custom" ]]; then
+            content+=$'\n'"$custom"
+        fi
+    elif [[ "$policy" == "cn" ]]; then
         content="$(cat "$template")"
         if [[ -n "$custom" ]]; then
             content+=$'\n'"$custom"
@@ -552,9 +713,12 @@ mirror_cargo_apply() {
 }
 
 _mirror_env_content() {
-    local policy host
+    local policy brew_base rust_dist rust_update goproxy
     policy="$(mirror_policy)"
-    host="$(mirror_apt_host)"
+    brew_base="$(mirror_brew_base_url)"
+    rust_dist="$(mirror_rustup_dist_server)"
+    rust_update="$(mirror_rustup_update_root)"
+    goproxy="$(mirror_goproxy)"
     cat <<EOF
 # Generated by setup.sh; mirror policy: ${policy}
 __setup_dirs_all="\$HOME/.local/bin:\$HOME/.cargo/bin:\$HOME/go/bin:\$HOME/.local/go/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:\$HOME/.linuxbrew/bin:\$HOME/.linuxbrew/sbin:\${PATH:-}"
@@ -575,25 +739,20 @@ PATH="\$__setup_new_path"
 unset __setup_dirs_all __setup_new_path __setup_dir
 export PATH
 EOF
+    printf 'export RUSTUP_DIST_SERVER="%s"\n' "$rust_dist"
+    printf 'export RUSTUP_UPDATE_ROOT="%s"\n' "$rust_update"
     if [[ "$policy" == "official" ]]; then
         cat <<'EOF'
-export RUSTUP_DIST_SERVER="https://static.rust-lang.org"
-export RUSTUP_UPDATE_ROOT="https://static.rust-lang.org/rustup"
 unset HOMEBREW_BREW_GIT_REMOTE HOMEBREW_CORE_GIT_REMOTE HOMEBREW_BOTTLE_DOMAIN HOMEBREW_API_DOMAIN HOMEBREW_CASK_GIT_REMOTE
-export GOPROXY="https://proxy.golang.org,direct"
 EOF
     else
-        cat <<EOF
-export RUSTUP_DIST_SERVER="https://rsproxy.cn"
-export RUSTUP_UPDATE_ROOT="https://rsproxy.cn/rustup"
-export HOMEBREW_BREW_GIT_REMOTE="https://${host}/brew.git"
-export HOMEBREW_CORE_GIT_REMOTE="https://${host}/homebrew-core.git"
-export HOMEBREW_BOTTLE_DOMAIN="https://${host}/homebrew-bottles"
-export HOMEBREW_API_DOMAIN="https://${host}/homebrew-bottles/api"
-export HOMEBREW_CASK_GIT_REMOTE="https://${host}/homebrew-cask.git"
-export GOPROXY="https://goproxy.cn,direct"
-EOF
+        printf 'export HOMEBREW_BREW_GIT_REMOTE="%s/brew.git"\n' "$brew_base"
+        printf 'export HOMEBREW_CORE_GIT_REMOTE="%s/homebrew-core.git"\n' "$brew_base"
+        printf 'export HOMEBREW_BOTTLE_DOMAIN="%s/homebrew-bottles"\n' "$brew_base"
+        printf 'export HOMEBREW_API_DOMAIN="%s/homebrew-bottles/api"\n' "$brew_base"
+        printf 'export HOMEBREW_CASK_GIT_REMOTE="%s/homebrew-cask.git"\n' "$brew_base"
     fi
+    printf 'export GOPROXY="%s"\n' "$goproxy"
 }
 
 mirror_env_apply() {

@@ -8,7 +8,8 @@ libsqlite3-dev	system	1	-	SQLite headers
 libbz2-dev	system	1	-	bzip2 headers
 liblzma-dev	system	1	-	xz/lzma headers
 tk-dev	system	1	-	Tk headers
-libncurses-dev	system	1	-	ncurses headers
+libncurses-dev	system	1	ubuntu>=20.04	ncurses headers
+libncurses5-dev	system	1	ubuntu<20.04	ncurses headers (Ubuntu 18.04)
 git	system	1	-	git
 curl	system	1	-	curl
 wget	system	1	-	wget
@@ -30,7 +31,7 @@ proxychains4	system	1	-	proxychains4
 privoxy	system	1	-	privoxy HTTP proxy
 libnotify-bin	system	1	-	notify-send
 xclip	system	1	-	X11 clipboard
-wl-clipboard	system	1	-	Wayland clipboard
+wl-clipboard	system	1	ubuntu>=20.04	Wayland clipboard
 python3	system	1	-	Python 3
 python3-pip	system	1	-	pip
 python3-venv	system	1	-	venv

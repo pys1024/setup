@@ -34,6 +34,7 @@ alias fdu='fd -up'
 alias mwatch='watch -g ps oargs= -p'
 alias lg='lazygit'
 alias we='watchexec --ignore-nothing'
+alias yz=yazi
 
 alias venv='source ~/.venv/bin/activate'
 alias oc='opencode'

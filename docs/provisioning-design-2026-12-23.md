@@ -11,7 +11,7 @@
 
 - 安装步骤分散在单个脚本中，缺少统一的任务检测/执行/验证/报告模型；
 - 只覆盖部分工具，缺少 Node.js（nvm/node/npm）、Go、Java、Python 系统化安装；
-- 缺少 Ubuntu 22.04 / 24.04 / 26.04 以及 WSL / 非 systemd 环境的适配；
+- 缺少 Ubuntu 18.04 / 20.04 / 22.04 / 24.04 / 26.04 以及 WSL / 非 systemd 环境的适配；
 - 缺少 apt/pip/npm/cargo/rustup/Homebrew/Go 等国内镜像源的统一管理；
 - 没有完整的“支持清单”文档，新增工具时需要同时改脚本和文档；
 - 重复执行时没有明确的“已满足则跳过 / `--update` 升级”的语义与无副作用保证；
@@ -26,7 +26,7 @@
 2. 脚本**可重复执行且无副作用**：默认模式下已安装/已配置项先检测，满足条件则不执行
    任何变更；缺失项才安装/配置。
 3. 提供 `--update` 模式：对已安装的工具/包/工具链尝试更新到最新版本，未安装的则安装。
-4. 兼容 Ubuntu 22.04 / 24.04 / 26.04、WSL1/WSL2、x86_64/arm64，以及 systemd
+4. 兼容 Ubuntu 18.04 / 20.04 / 22.04 / 24.04 / 26.04、WSL1/WSL2、x86_64/arm64，以及 systemd
    可用/不可用环境；不支持的组件明确标记为跳过或警告，不中断整个流程。
 5. 执行完打印清晰报告，列出完成任务、镜像状态、可用工具及版本、警告/失败与后续动作；
    同时保存详细日志和人类可读报告（可选显式 JSON 导出），便于排查。
@@ -41,7 +41,7 @@
   等继续作为本地忽略文件，脚本不写入真实 token，只在报告中提示后续补全。
 - 不启用/修改历史决策中明确跳过的项（如 tmux TPM、遗留 `tmux/.tmux.conf`）。
 - 保持现有仓库软链模型、tmux 键位、agent-tracker vendored 版本及其 Linux 补丁不被覆盖。
-- 所有外部下载/安装步骤都必须允许在已有正确状态时跳过，不因重复执行产生 `bak_*`
+- 所有外部下载/安装步骤都必须允许在已有正确状态时跳过，不因重复执行产生 `bak_*`（当前统一保存到 `~/.local/state/setup/backups/`）
   目录、文件重写、服务重启或冗余下载。
 
 ## 3. 运行模式与命令行接口
@@ -206,7 +206,7 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 - `aptitude update`（bootstrap 阶段 `apt-get update`）仅在本次确实需要安装缺失
   apt 包或 `--update` 时执行；全部满足时跳过。
 - 文件配置更新前用 `cmp` 比较内容，相同则不写；symlink 已指向正确目标则跳过；
-  `bak_<timestamp>/` 仅在本次确实要替换已有目标时创建。
+  备份目录（`~/.local/state/setup/backups/<timestamp>/`）仅在本次确实要替换已有目标时创建。
 - 批量安装只安装缺失项；例如 apt 只传缺少的包名，cargo 只处理未安装/需更新的包。
 - 工具链安装器（nvm/rustup/brew）先检查安装目录与命令，已存在则不重跑安装脚本。
 - 服务启用/重启仅在 unit 或二进制变化、或服务未运行时执行；ensure 模式下服务已 active
@@ -218,10 +218,10 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 
 ### 4.4 备份与回滚
 
-- 用户目录配置文件：沿用现有 `bak_<YYYYmmddHHMMSS>/` 逻辑（仅在有替换时创建）；
-- 系统配置（如 `/etc/apt/sources.list*`、`/etc/proxychains4.conf`、
-  `/etc/privoxy/config`、新建的 systemd drop-in 等）：备份到
-  `~/.local/state/setup/backups/<timestamp>/`（保留相对路径），失败时可人工恢复；
+- 用户目录配置文件与系统配置（如 `/etc/apt/sources.list*`、`/etc/proxychains4.conf`、
+  `/etc/privoxy/config`、新建的 systemd drop-in 等）：统一备份到
+  `~/.local/state/setup/backups/<timestamp>/`（保留相对路径），仅在有替换时创建，
+  失败时可人工恢复；
 - apt 镜像替换后立即执行 `aptitude update` 校验（若 aptitude 尚未引导安装，先
   `apt-get update` 校验并安装 aptitude）；若更新失败则自动恢复备份并报 `FAILED`；
 - privoxy 配置写入前可用 `privoxy --config-test` 校验；失败恢复备份并报 `FAILED`；
@@ -243,7 +243,7 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
   `>=1.25.1`、`java/javac` 可用、`cargo install --list` 包含包等）；
 - 如果工具已由其他来源安装且满足要求（例如系统已有合格 JDK/Node/Go），ensure 模式
   **不重复安装、不删除用户工具**，报告 `OK (existing, provider=..., path=...)`；
-- 若已存在但版本低于清单要求（典型：Ubuntu 22.04/24.04 apt Go 低于 1.25.1）：
+- 若已存在但版本低于清单要求（典型：Ubuntu 18.04/20.04/22.04/24.04 apt Go 低于 1.25.1）：
   安装受管的新版本到用户目录或 Linuxbrew 前缀，并通过 `~/.config/setup/env.sh`
   把受管目录放到 PATH 前面（使新版本生效），报告中记录被遮蔽的旧路径；不卸载旧包；
 - 每个工具在 `tools.tsv` 中只有一个**规范 provider**，支持有序 fallback
@@ -278,12 +278,19 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 - 一般工具优先使用国内镜像/apt 源（见 §6.2）；镜像不可达或工具仅提供 GitHub release
   时，按顺序尝试：
   1. 本地缓存 `~/.cache/setup/downloads/`（若用户已提前下载并校验通过，直接使用）；
-  2. 已就绪的代理链（Clash Verge → privoxy 8118 或 proxychains4）；
-  3. 直连（带超时/重试，不无限挂起）；
-  4. 失败后标记 `WARN`/`NEEDS_USER_ACTION`，给出下载并放置缓存文件的路径或代理配置
-     提示，依赖任务等待下次运行。
-- 任务可声明 `needs_network` / `needs_proxy`；代理未就绪时 `needs_proxy` 任务跳过并
-  提示，不阻塞整个脚本；代理就绪后重跑自动执行。
+  2. 用户配置的代理：`SETUP_PROXY_URL`（环境变量或 `secrets.env`）或标准
+     `http_proxy`/`https_proxy`/`all_proxy`（大小写），以及已就绪的本地代理链
+     （Clash Verge → privoxy 8118）；
+  3. 直连（清除继承代理变量后带 connect/max 超时尝试；代理失败最多再直连一次，
+     `SETUP_NETWORK_RETRY_DIRECT=0` 可关闭）；本地回环代理端口未监听时忽略该代理；
+  4. 失败后记录 `[FAIL]`/`WARN`/`NEEDS_USER_ACTION` 并继续其余可执行任务，不无限重试，
+     给出下载缓存路径或代理配置提示。
+- 公司内网/受限网络下只做可做的部分：不可达资源报告错误；本地文件/配置/软链/服务等
+  无需外网的任务仍继续；用户可用 `--mirror keep` 保留公司内部 apt/pip/npm 源，或用
+  `--skip proxy` 跳过无需的 Clash/proxy 链配置；家庭环境无代理时保持原直连/国内镜像行为。
+- 所有联网任务统一使用 `provision/lib/common.sh` 的
+  `setup_run_network`/`setup_run_network_root`/`setup_curl_fetch`/`setup_curl_probe`/
+  `download_cached`，代理凭证在日志 `[CMD]` 中脱敏。
 - 不自动改写全局代理环境变量；`mproxy` / `munproxy` 与 `.gitconfig` 的 `8118` 代理
   继续引用本机 privoxy，由 `proxy` 组保证其配置与服务。
 
@@ -292,8 +299,8 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 ### 5.1 检测项
 
 - OS：`/etc/os-release` 读取 `ID`、`VERSION_ID`、`VERSION_CODENAME`；
-  支持 Ubuntu 22.04（jammy）、24.04（noble）、26.04（resolute）；未知版本给警告，
-  `--allow-unsupported` 可继续。
+  支持 Ubuntu 18.04（bionic）、20.04（focal）、22.04（jammy）、24.04（noble）、
+  26.04（resolute）；未知版本 preflight 返回 2，`--allow-unsupported` 可继续。
 - 环境：WSL 判定（`WSL_DISTRO_NAME`/`WSL_INTEROP`/`/proc/version` 含 Microsoft/WSL），
   架构 `x86_64`/`aarch64`（映射 Homebrew/Go 产物架构）。
 - systemd：`systemctl --user show-environment` 是否可用；不可用时 agent-tracker
@@ -307,9 +314,9 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 
 | 场景 | 处理 |
 |---|---|
-| apt 源格式 | 22.04 常见 `/etc/apt/sources.list`；24.04/26.04 常见 `/etc/apt/sources.list.d/ubuntu.sources`（deb822）；两种都支持检测/备份/替换，保留非 Ubuntu 第三方源 |
-| apt 包名差异 | 安装前 `apt-cache show` 校验；支持候选包列表与架构条件，例如 Java 自动选择可用 JDK |
-| Python/Go/Node 系统版本 | 系统 Python/pip 用 apt 保证基础；Go 通过 Linuxbrew（或 tarball 回退）保证 >=1.25.1 以构建 agent-tracker；Node 统一走 nvm，不依赖 apt 旧版 |
+| apt 源格式 | 18.04/20.04/22.04 常见 `/etc/apt/sources.list`；24.04/26.04 常见 `/etc/apt/sources.list.d/ubuntu.sources`（deb822）；两种都支持检测/备份/替换，保留非 Ubuntu 第三方源 |
+| apt 包名/可用性差异 | 18.04 用 `libncurses5-dev`，20.04+ 用 `libncurses-dev`；`wl-clipboard` 仅 20.04+ 安装（`ubuntu>=20.04` 条件）；安装前 `apt-cache show` 校验；Java 按 `21 -> 17 -> 11 -> 8` 自动选择可用 JDK |
+| Python/Go/Node 系统版本 | 系统 Python/pip 用 apt 保证基础；Go 通过 Linuxbrew（或 tarball 回退）保证 >=1.25.1 以构建 agent-tracker；Node 统一走 nvm，不依赖 apt 旧版；18.04 glibc 2.27 不能运行官方 Node >=18，默认安装 Node 16（`SETUP_NODE_VERSION` 可覆盖） |
 | arm64 | 检测 `uname -m`；Homebrew/Go/下载 URL 选择 arm64/aarch64；apt 镜像映射 ubuntu-ports |
 | WSL | 跳过 Ghostty 等桌面 GUI；不安装 Linux 版 Clash Verge（使用 Windows 宿主机 Clash，经 privoxy/proxychains4 转发）；系统字体安装到 Linux，并自动复制到 `/mnt/c/Windows/Fonts`（权限不足则 WARN/提示）；systemd 不可用跳过 service；使用 WSL 通知/wl/xclip 检测 |
 | 非交互/容器 | `DEBIAN_FRONTEND=noninteractive`，避免 `tzdata`/needrestart 交互；检测是否需要 tty |
@@ -363,6 +370,12 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 
 其他规则：
 
+- 公司内部镜像支持：`mirror_config_get` 统一从环境变量/`secrets.env` 读取
+  `SETUP_MIRROR_APT_URI`（可选 `_SECURITY_URI`/`_PORTS_URI`）、`SETUP_MIRROR_PIP_INDEX_URL`
+  （可选 `_TRUSTED_HOST`）、`SETUP_MIRROR_NPM_REGISTRY`、`SETUP_MIRROR_CARGO_INDEX`、
+  `SETUP_MIRROR_RUSTUP_DIST_SERVER`/`_UPDATE_ROOT`、`SETUP_MIRROR_GOPROXY`、
+  `SETUP_MIRROR_BREW_BASE_URL`；默认 `cn` 策略优先使用这些内部目标，`--mirror official`
+  恢复官方、`--mirror keep` 保留现有配置；apt 内部 URI 可推导 `ubuntu-ports` 路径；
 - 不修改用户自定义的非 Ubuntu 第三方源、私有源、代理配置；
 - 受管配置只写用户本地生成文件，不修改仓库跟踪文件；
 - 报告中逐项输出镜像生效状态与检测值。
@@ -407,10 +420,12 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 #### Node.js（nvm / node / npm）
 
 - 检测 `~/.nvm/nvm.sh`；缺失时安装 nvm（默认版本/仓库可用镜像配置）。
-- Node 使用 LTS（默认 `lts/*`，允许 `SETUP_NODE_VERSION` 覆盖）；通过
+- Node 使用 LTS（默认 `lts/*`；`SETUP_NODE_VERSION` 可覆盖）；检测到 glibc < 2.28
+  （Ubuntu 18.04）时默认安装 Node 16 并 WARN，避免官方 Node >=18 二进制因
+  `GLIBC_2.28` 缺失无法运行；通过
   `NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node/`；
-- 已安装 node 且 ensure 模式不重复安装/切换；`--update` 时 `nvm install --lts` 并更新
-  default alias；
+- 已安装 node 且 ensure 模式不重复安装/切换；`--update` 时按目标版本执行
+  `nvm install --lts` 或 `nvm install <version>` 并更新 default alias；
 - npm registry 由 mirrors 模块设置为 npmmirror，保留 `.npmrc` 其他内容；
 - 可选全局 npm 包由 `npm-globals.tsv` 管理（当前默认无强制全局包；WSL 通知等可扩展）。
 
@@ -430,8 +445,8 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 
 #### Go
 
-- 目标版本需满足 `.config/agent-tracker/go.mod`（当前 `go 1.25.1`），Ubuntu 22.04/24.04
-  apt 自带版本过旧，因此默认不依赖 apt Go；
+- 目标版本需满足 `.config/agent-tracker/go.mod`（当前 `go 1.25.1`），Ubuntu
+  18.04/20.04/22.04/24.04 apt 自带版本过旧，因此默认不依赖 apt Go；
 - 优先通过 Linuxbrew `brew install go`（若 brew 可用）；若禁用/不可用则回退到官方
   镜像 tarball（带 SHA256 校验，安装到用户目录并写入 PATH）；版本可由
   `SETUP_GO_VERSION` 固定，默认最新稳定；
@@ -441,8 +456,9 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
 
 #### Java（JDK）
 
-- 通过 apt 安装 OpenJDK；自动按可用性选择默认 LTS（优先 `openjdk-21-jdk`，回退
-  `openjdk-17-jdk`，Ubuntu 26.04 可按 apt 可用版本扩展），支持 `--java-version` 覆盖；
+- 通过 apt 安装 OpenJDK；自动按可用性选择默认 LTS（优先 `openjdk-21-jdk`，依次回退
+  `openjdk-17-jdk`、`openjdk-11-jdk`、`openjdk-8-jdk`，覆盖 Ubuntu 18.04/20.04 等旧版本），
+  支持 `SETUP_JAVA_PACKAGES` 环境变量覆盖候选顺序；
 - 检测 `java -version` / `javac -version`；已安装目标 JDK 则跳过；不擅自切换系统默认
   或覆盖用户已有 JDK；报告当前 `JAVA_HOME`/默认 java；
 - 可选后续支持 Maven/Gradle 镜像（当前仓库未使用，先列入扩展项）。
@@ -747,7 +763,7 @@ Rust 子命令工具。
 1. **静态检查**：`bash -n` 检查所有脚本；`shellcheck`（若可用）。
 2. **dry-run 测试**：在全新容器中 `--dry-run` 不产生任何文件/包变更（含
    `~/.local/state/setup/` 日志/报告）。
-3. **幂等性测试**：Docker Ubuntu 22.04/24.04/26.04 容器（x86_64，必要时 arm64）：
+3. **幂等性测试**：Docker Ubuntu 18.04/20.04/22.04/24.04/26.04 容器（x86_64，必要时 arm64）：
    - 第一次 `./setup.sh` 完成安装，退出码 0，报告工具可用；
    - 第二次 `./setup.sh`：`INSTALLED/UPDATED/CONFIGURED` 计数为 0，不创建新备份、
      不修改镜像文件、不重启服务，退出码 0；

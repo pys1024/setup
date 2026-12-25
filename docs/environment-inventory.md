@@ -29,11 +29,11 @@
 | `tmux` | default | tmux 配置、脚本、状态栏基础验证（键位保持 `C-x` prefix） |
 | `fonts` | default | Nerd Fonts；WSL 同时复制到 Windows 字体目录 |
 | `brew` | default | Linuxbrew 安装/镜像/受管 formula 更新 |
-| `node` | default | nvm + Node.js LTS + npm（npmmirror） |
+| `node` | default | nvm + Node.js LTS（18.04 默认 Node 16）+ npm（npmmirror） |
 | `rust` | default | rustup/rustc/cargo（rsproxy） |
 | `go` | default | Go 工具链（>=1.25.1，brew 优先，tarball 回退） |
 | `python` | default | 系统 Python/pip/venv（apt + pip 镜像） |
-| `java` | default | OpenJDK JDK（自动 21 → 17 回退） |
+| `java` | default | OpenJDK JDK（自动 21 → 17 → 11 → 8 回退） |
 | `cli` | default | 通用 CLI 工具（provider 优先 Linuxbrew） |
 | `agent-tracker` | default | vendored agent-tracker Go 构建 |
 | `services` | default | agent-tracker systemd user service（无 systemd 环境跳过并提示） |
@@ -60,7 +60,8 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 | `libbz2-dev` | system | 1 | - | bzip2 headers |
 | `liblzma-dev` | system | 1 | - | xz/lzma headers |
 | `tk-dev` | system | 1 | - | Tk headers |
-| `libncurses-dev` | system | 1 | - | ncurses headers |
+| `libncurses-dev` | system | 1 | ubuntu>=20.04 | ncurses headers |
+| `libncurses5-dev` | system | 1 | ubuntu<20.04 | ncurses headers (Ubuntu 18.04) |
 | `git` | system | 1 | - | git |
 | `curl` | system | 1 | - | curl |
 | `wget` | system | 1 | - | wget |
@@ -82,11 +83,15 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 | `privoxy` | system | 1 | - | privoxy HTTP proxy |
 | `libnotify-bin` | system | 1 | - | notify-send |
 | `xclip` | system | 1 | - | X11 clipboard |
-| `wl-clipboard` | system | 1 | - | Wayland clipboard |
+| `wl-clipboard` | system | 1 | ubuntu>=20.04 | Wayland clipboard |
 | `python3` | system | 1 | - | Python 3 |
 | `python3-pip` | system | 1 | - | pip |
 | `python3-venv` | system | 1 | - | venv |
 | `python3-dev` | system | 1 | - | Python development headers |
+
+条件列支持 `ubuntu>=20.04`、`ubuntu<20.04`、`desktop`、`non-wsl`、`wsl` 等
+`manifest_condition_ok` 规则；Ubuntu 18.04 用 `libncurses5-dev` 替代 `libncurses-dev`，
+`wl-clipboard` 仅在 20.04+ 安装。Java 候选包按 `21 -> 17 -> 11 -> 8` 选择可用版本。
 
 ### 2.2 工具总表（`provision/manifests/tools.tsv`）
 
@@ -130,7 +135,7 @@ brew 不可用时的 fallback。已存在的外部工具若满足检测则不重
 | `cargo-edit` | cli | 1 | 1 | cargo | `cargo-edit` | `cargo-add` | ok/ok | cargo-edit |
 | `cargo-watch` | cli | 1 | 1 | cargo | `cargo-watch` | `cargo-watch` | ok/ok | cargo-watch |
 | `nvm` | node | 1 | 1 | nvm | `nvm` | `nvm` | ok/ok | nvm |
-| `node` | node | 1 | 1 | nvm | `node` | `node` | ok/ok | node |
+| `node` | node | 1 | 1 | nvm | `node` | `node` | ok/ok | node（18.04 默认 Node 16，其余 LTS） |
 | `npm` | node | 1 | 1 | nvm | `npm` | `npm` | ok/ok | npm |
 | `rustup` | rust | 1 | 1 | rustup | `rustup` | `rustup` | ok/ok | rustup |
 | `rustc` | rust | 1 | 1 | rustup | `rustc` | `rustc` | ok/ok | rustc |
@@ -138,8 +143,8 @@ brew 不可用时的 fallback。已存在的外部工具若满足检测则不重
 | `go` | go | 1 | 1 | brew,apt | `go` | `go` | ok/ok | go |
 | `python3` | python | 1 | 1 | apt | `python3` | `python3` | ok/ok | python3 |
 | `pip3` | python | 1 | 1 | apt | `python3-pip` | `pip3` | ok/ok | pip3 |
-| `java` | java | 1 | 1 | apt | `openjdk-21-jdk` | `java` | ok/ok | java |
-| `javac` | java | 1 | 1 | apt | `openjdk-21-jdk` | `javac` | ok/ok | javac |
+| `java` | java | 1 | 1 | apt | `openjdk-21-jdk` | `java` | ok/ok | java（21→17→11→8 回退） |
+| `javac` | java | 1 | 1 | apt | `openjdk-21-jdk` | `javac` | ok/ok | javac（21→17→11→8 回退） |
 | `ghostty` | desktop | 0 | 0 | brew,apt | `ghostty` | `ghostty` | ok/ok | Ghostty terminal (desktop only) |
 | `opencode` | agent-cli | 0 | 0 | npm | `@opencode/cli` | `opencode` | ok/ok | OpenCode CLI (optional) |
 | `codex` | agent-cli | 0 | 0 | npm | `@openai/codex` | `codex` | ok/ok | Codex CLI (optional) |
@@ -255,6 +260,28 @@ OpenCode 全局 discovery 目录为 `~/.config/opencode/skills`；本仓库通�
 `--mirror` 模式：`cn`（默认国内源）、`official`（主动恢复官方源）、`keep`（只检测并报告
 当前值、不写文件）、`auto`（探测后选择）。镜像配置写入本地生成文件，不修改仓库跟踪文件。
 
+公司内部镜像可在环境变量或 `~/.config/setup/secrets.env` 覆盖（环境变量优先）：
+
+| 变量 | 组件 | 说明 |
+|---|---|---|
+| `SETUP_MIRROR_APT_URI` | Ubuntu apt archive | 内部 archive URI；`SECURITY_URI` 未设置时复用，`PORTS_URI` 未设置时由 `/ubuntu` 推导 `/ubuntu-ports` |
+| `SETUP_MIRROR_APT_SECURITY_URI` | apt security | 可选；默认同 archive |
+| `SETUP_MIRROR_APT_PORTS_URI` | apt ports | 可选；arm64 等 `ubuntu-ports` 路径 |
+| `SETUP_MIRROR_PIP_INDEX_URL` | pip | 内部 `index-url`；`SETUP_MIRROR_PIP_TRUSTED_HOST` 未设置时从 URL 推导 host |
+| `SETUP_MIRROR_PIP_TRUSTED_HOST` | pip | 可选 |
+| `SETUP_MIRROR_NPM_REGISTRY` | npm | 内部 registry，保留 `.npmrc` 其他内容 |
+| `SETUP_MIRROR_CARGO_INDEX` | Cargo/crates | 完整 index URL（如 `sparse+http://mirror/index/`） |
+| `SETUP_MIRROR_RUSTUP_DIST_SERVER` | rustup | 内部 dist server；`SETUP_MIRROR_RUSTUP_UPDATE_ROOT` 未设置时追加 `/rustup` |
+| `SETUP_MIRROR_RUSTUP_UPDATE_ROOT` | rustup | 可选 |
+| `SETUP_MIRROR_GOPROXY` | Go | 内部 `GOPROXY`（如 `http://mirror/goproxy,direct`） |
+| `SETUP_MIRROR_BREW_BASE_URL` | Homebrew | 基址，派生 `brew.git`/`homebrew-core.git`/`homebrew-bottles`/`homebrew-bottles/api`/`homebrew-cask.git` |
+
+默认 `cn` 策略使用这些内部目标；`--mirror official` 恢复官方，`--mirror keep` 保留已有内部
+配置不改写；`--mirror auto` 探测 `SETUP_MIRROR_APT_URI`（未设置时探测 USTC）。完整配置步骤
+和示例见 [`installation.md`](./installation.md#24-镜像与代理)。其他下载入口可用
+`NVM_INSTALL_URL`、`RUSTUP_INIT_URL`、`SETUP_GO_MIRROR_BASE`、`SETUP_BREW_INSTALL_URL`、
+`SETUP_UV_INSTALL_URL`、`SETUP_GHOSTTY_INSTALL_URL`、`CLASH_VERGE_DEB_URL` 覆盖。
+
 | 组件 | 默认（cn） | 写入位置/方式 | 校验 |
 |---|---|---|---|
 | Ubuntu apt | USTC `https://mirrors.ustc.edu.cn/ubuntu`（`ubuntu-ports` arm64；可 `--mirror-profile tuna/aliyun`） | `/etc/apt/sources.list` 或 `ubuntu.sources`（deb822）受管 host 替换；保留第三方源；备份 | `aptitude update`（bootstrap 前 `apt-get update`），失败回滚 |
@@ -293,6 +320,28 @@ proxychains4 / proxychains ─→ 127.0.0.1:7897 ─────────┼�
 - 现有 `.bash_func` 的 `mproxy`/`munproxy` 与 `.gitconfig` 的
   `http.proxy/https.proxy=127.0.0.1:8118` 继续指向 privoxy。
 - 代理配置、profile URL 不写入日志/报告；代理未就绪时依赖代理的任务等待重跑。
+- `setup.sh` 联网命令的出口优先级：`SETUP_PROXY_URL`（环境变量或 secrets）→ 标准
+  `http_proxy`/`https_proxy`/`all_proxy`（大小写）→ 本机 privoxy 8118 → 直连；代理失败
+  后最多再试一次直连（`SETUP_NETWORK_RETRY_DIRECT=0` 可关闭）；本地回环代理端口未监听
+  时自动忽略，避免残留 `mproxy` 环境卡住；`curl`/下载有可配置超时，不可达资源报告错误
+  并继续其他任务。完整配置示例和注意事项见
+  [`installation.md`](./installation.md#24-镜像与代理)。
+
+公司内部 Proxy 相关配置：
+
+| key / 变量 | 来源 | 说明 |
+|---|---|---|
+| `SETUP_PROXY_URL` | 环境变量或 `secrets.env` | 显式 HTTP(S) 代理 URL（凭证不写入日志/报告） |
+| `http_proxy` / `https_proxy` / `all_proxy`（含大写） | 环境变量 | 标准代理变量；仅在未设置 `SETUP_PROXY_URL` 时使用；保留各自值和 `no_proxy` |
+| `no_proxy` / `NO_PROXY` | 环境变量 | 不走代理的主机列表，默认 `localhost,127.0.0.1,::1` |
+| `SETUP_USE_PROXY=1` | 环境变量 | 强制使用本机 privoxy `127.0.0.1:8118`（即使未监听也会尝试） |
+| `SETUP_NETWORK_RETRY_DIRECT` | 环境变量 | 代理失败后是否再试直连，默认 `1`；`0` 关闭 |
+| `SETUP_NETWORK_CONNECT_TIMEOUT` / `SETUP_NETWORK_MAX_TIME` | 环境变量 | curl 拉取超时秒数，默认 `8` / `60` |
+| `SETUP_NETWORK_PROBE_CONNECT_TIMEOUT` / `SETUP_NETWORK_PROBE_MAX_TIME` | 环境变量 | 镜像探测超时秒数，默认 `5` / `15` |
+| `SETUP_NETWORK_DOWNLOAD_CONNECT_TIMEOUT` / `SETUP_NETWORK_DOWNLOAD_MAX_TIME` | 环境变量 | 下载超时秒数，默认 `10` / `300` |
+
+公司已有 HTTP(S) Proxy 时可设置 `SETUP_PROXY_URL` 并加 `--skip proxy`，跳过 Clash
+Verge/proxychains4/privoxy 本地代理链配置。
 
 ## 5. 私有数据与人工步骤
 
@@ -301,6 +350,8 @@ proxychains4 / proxychains ─→ 127.0.0.1:7897 ─────────┼�
 
 | key | 说明 |
 |---|---|
+| `SETUP_PROXY_URL` | 公司内网/自定义 HTTP(S) 代理 URL（环境变量优先于此处）；标准 `http_proxy`/`https_proxy`/`all_proxy` 仅环境变量；凭证不写入日志/报告 |
+| `SETUP_MIRROR_*` | 公司内部镜像覆盖（apt/pip/npm/cargo/rustup/brew/go，完整变量表见 §3），也可用同名环境变量 |
 | `CLASH_PROFILE_URL` | Ubuntu 桌面 Clash Verge 订阅 profile URL（仅桌面 Linux Clash Verge 使用；WSL 不需要） |
 | `CLASH_HOST` | Clash mixed-port 主机，默认 `127.0.0.1`；WSL 填 Windows 宿主 IP/可解析地址 |
 | `CLASH_MIXED_PORT` | Clash mixed-port，默认 `7897` |
@@ -334,8 +385,11 @@ TMUX_TMPDIR=/tmp/tmux-check tmux kill-server
 ./setup.sh --dry-run               # 只输出计划/报告，不写任何文件
 ./setup.sh --only system,mirrors   # 只运行指定分组（自动展开依赖）
 ./setup.sh --skip agent-cli        # 跳过可选/指定分组
+./setup.sh --skip proxy            # 已有公司 HTTP(S) Proxy 时跳过本地 Clash/proxychains/privoxy 链
 ./setup.sh --include-optional      # 全量运行时包含可选分组
 ./setup.sh --mirror cn|official|keep|auto
+./setup.sh --only mirrors --dry-run  # 检查内部镜像/默认镜像计划
+./setup.sh --secrets-file ~/.config/setup/secrets.env  # 指定内部 proxy/镜像/私有数据文件
 ./setup.sh --list-groups
 ./setup.sh --list-tools
 ./setup.sh --list-skills
@@ -346,9 +400,10 @@ TMUX_TMPDIR=/tmp/tmux-check tmux kill-server
 
 - 报告/日志：控制台结束报告 + `~/.local/state/setup/logs/` 与
   `~/.local/state/setup/reports/`；`--dry-run` 只输出 stdout。
-- 输出：TTY 下彩色日志 + 底部固定状态区（进度条、当前任务、最近日志/命令、累计耗时，
-  命令输出在上方滚动）+ 彩色结束报告与总耗时 `Total elapsed`；`--no-color` 关闭颜色，
-  `SETUP_NO_UI=1` 关闭固定状态区，非 TTY/日志纯文本。
+- 输出：TTY 下彩色日志 + 底部固定状态区（4 行：与滚动输出之间的 `-` 分割线、进度条、
+  当前任务、最近日志/命令与累计耗时；命令输出在上方滚动）+ 结束报告前分割线 + 彩色结束
+  报告与总耗时 `Total elapsed`；`--no-color` 关闭颜色，`SETUP_NO_UI=1` 关闭固定状态区，
+  非 TTY/日志纯文本。
 - 退出码：0 成功/跳过；1 required 失败；2 preflight/不支持；3 等待用户操作。
 - sudo：normal/update 开始时交互输入一次密码并由 keepalive 保持到结束，后续 root 命令不
   再提示；`--dry-run`/`--list-*` 不提示；`--non-interactive`/无 TTY 使用 `sudo -n`。
@@ -365,6 +420,11 @@ npm config get registry
 cat ~/.cargo/config.toml
 go env GOPROXY
 
+# 内部 proxy 是否被识别（启动日志）
+./setup.sh --dry-run --only mirrors | grep -E 'Network:|=== Mirrors ===' || true
+# 也可直接查看镜像报告中的解析值/计划
+./setup.sh --only mirrors --dry-run
+
 # 代理链
 cat /etc/proxychains4.conf
 grep -E 'listen-address|forward /' /etc/privoxy/config
@@ -376,9 +436,11 @@ systemctl status privoxy --no-pager
 
 - **ensure**：真实状态满足则不安装、不写配置、不重启、不创建备份目录；
 - **update**：`aptitude safe-upgrade`（可 `--apt-full-upgrade`）、`brew upgrade` 受管
-  formula、`rustup update`、`nvm install --lts`、Go 更新等由对应任务报告；
-- 备份：用户文件沿用 `bak_<timestamp>/`（`SETUP_BACKUP_DIR`），系统配置
-  （apt 源、proxychains4/privoxy 等）备份到 `~/.local/state/setup/backups/<timestamp>/`；
+  formula、`rustup update`、`nvm install --lts`（Ubuntu 18.04 为 Node 16）、Go 更新等
+  由对应任务报告；
+- 备份：所有用户文件/软链与系统配置（apt 源、proxychains4/privoxy 等）统一备份到
+  `~/.local/state/setup/backups/<timestamp>/`（保留相对路径；`SETUP_BACKUP_DIR`/
+  `SETUP_STATE_BACKUP_DIR` 可覆盖），仓库根不再产生 `bak_*` 目录；
 - 失败回滚：apt 源校验失败恢复原文件；privoxy 配置测试失败恢复原配置；
 - 日志/报告：`~/.local/state/setup/logs/<timestamp>.log` + `latest.log` 记录完整行为
   （START/END、TASK、CMD 命令与退出码/耗时及命令 stdout/stderr 原始输出、ACTION

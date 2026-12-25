@@ -25,8 +25,18 @@ mock_cmd systemctl <<'EOF'
 exit 1
 EOF
 
-export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 22.04 jammy)"
+export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 18.04 bionic)"
 export SETUP_PROC_VERSION_FILE="$NON_WSL_PROC"
+platform_detect
+assert_eq "18.04" "$OS_VERSION_ID" "os version 18.04"
+platform_require_supported || fail "18.04 should be supported"
+
+export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 20.04 focal)"
+platform_detect
+assert_eq "20.04" "$OS_VERSION_ID" "os version 20.04"
+platform_require_supported || fail "20.04 should be supported"
+
+export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 22.04 jammy)"
 platform_detect
 assert_eq "ubuntu" "$OS_ID" "os id"
 assert_eq "22.04" "$OS_VERSION_ID" "os version 22.04"
@@ -44,15 +54,15 @@ platform_detect
 assert_eq "26.04" "$OS_VERSION_ID" "os version 26.04"
 platform_require_supported || fail "26.04 should be supported"
 
-# unknown Ubuntu version
-export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 20.04 focal)"
+# unsupported Ubuntu version
+export SETUP_OS_RELEASE_FILE="$(write_os_release ubuntu 16.04 xenial)"
 platform_detect
 rc=0
 set +e
 platform_require_supported >/dev/null 2>&1
 rc=$?
 set -e
-assert_status 2 "$rc" "20.04 unsupported"
+assert_status 2 "$rc" "16.04 unsupported"
 SETUP_ALLOW_UNSUPPORTED=1
 platform_require_supported >/dev/null 2>&1 || fail "allow-unsupported should pass"
 SETUP_ALLOW_UNSUPPORTED=0

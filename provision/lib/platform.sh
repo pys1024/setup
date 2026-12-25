@@ -66,7 +66,7 @@ platform_detect() {
 platform_require_supported() {
     local version_ok=0
     case "${OS_VERSION_ID:-}" in
-        22.04|24.04|26.04) version_ok=1 ;;
+        18.04|20.04|22.04|24.04|26.04) version_ok=1 ;;
     esac
 
     if [[ "${OS_ID:-}" != "ubuntu" || "$version_ok" -ne 1 ]]; then
@@ -74,7 +74,7 @@ platform_require_supported() {
             setup_log_warn "Unsupported platform ${OS_ID:-unknown} ${OS_VERSION_ID:-unknown}; continuing because --allow-unsupported was set"
             return 0
         fi
-        setup_log_error "Unsupported platform: ${OS_ID:-unknown} ${OS_VERSION_ID:-unknown}. Supported: Ubuntu 22.04/24.04/26.04 (use --allow-unsupported to override)"
+        setup_log_error "Unsupported platform: ${OS_ID:-unknown} ${OS_VERSION_ID:-unknown}. Supported: Ubuntu 18.04/20.04/22.04/24.04/26.04 (use --allow-unsupported to override)"
         return 2
     fi
     return 0

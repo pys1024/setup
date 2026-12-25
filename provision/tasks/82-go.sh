@@ -42,6 +42,10 @@ _go_arch() {
 }
 
 _go_desired_proxy() {
+    if declare -F mirror_goproxy >/dev/null 2>&1; then
+        mirror_goproxy
+        return 0
+    fi
     local policy="${SETUP_MIRROR:-cn}"
     if [[ "$policy" == "auto" ]] && declare -F mirror_policy >/dev/null 2>&1; then
         policy="$(mirror_policy)"

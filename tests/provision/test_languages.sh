@@ -213,6 +213,20 @@ assert_status 4 "$rc" "node update check status"
 task_node_apply || fail "node update apply"
 assert_contains "$(cat "$NVM_LOG")" "nvm install --lts" "node update nvm install"
 SETUP_MODE="ensure"
+# Ubuntu 18.04 / glibc 2.27 cannot run official Node >= 18 binaries; fall back to Node 16
+reset_state
+mock_cmd getconf <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "GNU_LIBC_VERSION" ]]; then
+    echo "glibc 2.27"
+    exit 0
+fi
+exit 1
+EOF
+task_node_apply || fail "node glibc 2.27 fallback failed"
+assert_contains "$(cat "$NVM_LOG")" "nvm install 16" "node glibc 2.27 installs node 16"
+assert_contains "$(cat "$NVM_LOG")" "nvm alias default 16" "node glibc 2.27 aliases node 16"
+rm -f "$TEST_MOCK_BIN/getconf"
 
 # ── Rust ────────────────────────────────────────────────────────────────
 reset_state
@@ -295,6 +309,13 @@ task_java_check || fail "java check after install"
 : > "$APT_LOG"
 task_java_apply || fail "java existing apply"
 assert_eq "0" "$(wc -l < "$APT_LOG" | tr -d ' ')" "java existing no apt call"
+
+# older Ubuntu may only provide JDK 11/8
+reset_state
+echo openjdk-11-jdk > "$APT_AVAILABLE"
+task_java_apply || fail "java jdk11 fallback failed"
+assert_contains "$(cat "$APT_LOG")" "aptitude -y install openjdk-11-jdk" "java fallback jdk11"
+assert_contains "$(_java_candidates)" "openjdk-8-jdk" "java candidates include jdk8"
 
 # ── --only node dependency expansion + verify failure -> FAILED ─────────
 reset_state

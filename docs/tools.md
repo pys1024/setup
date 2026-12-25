@@ -30,7 +30,7 @@
 
 ## 2. Yazi
 
-当前 Yazi 版本：`26.1.4`。配置：`.config/yazi/`。
+当前 Yazi 版本：`26.9.1`。配置：`.config/yazi/`。
 
 - `yazi.toml`：mgr/preview/opener/plugin 配置；
   - `opener` 使用新占位符语法：`%s`、`%s1`、`%d1`；
@@ -48,8 +48,18 @@
   - `yaziline`（当前 `separator_style = "curvy"`）；
   - `starship` 使用 `~/.config/yazi/starship.toml`；
   - `git`；右侧显示 uid:gid；`yamb` 使用 `fzf`。
-- `keymap.toml`：完整键位表；常用键见 [keybindings.md](./keybindings.md#yazi)。
-- `theme.toml`、`keymap.toml` 中的 `$schema` 行是旧版 schema 提示，无功能影响。
+- `theme.toml`：自定义高对比度深色主题（适配 Ghostty `#1e1f29` 背景）：未选中 tab 使用
+  浅灰字 + 深灰底，激活 tab 使用青色底 + 深色字；目录/焦点使用蓝色/青色而非浅紫，
+  normal/select/unset mode 分别为青/绿/橙，并补充 which/confirm/spot/notify/pick/input/
+  cmp/tasks/help/filetype 配色；
+- `keymap.toml`：只使用 `[mgr] prepend_keymap` 做少量覆盖/追加，其余沿用 Yazi 26.9.1
+  默认键位：
+  - `Enter` / `l` → `plugin smart-enter`（目录进入、文件打开）；
+  - `Ctrl-G` → `shell --block -- lazygit`；
+  - `c a` → `plugin compress`；
+  - `u a` / `u g` / `u G` / `u d` → yamb 添加 / 按 key 跳转 / fzf 跳转 / 按 key 删除书签；
+  - 常用默认键位见 [keybindings.md](./keybindings.md#yazi)。
+- Yazi 26.9+ 会拒绝 `keymap.toml`/`theme.toml` 顶层 `"$schema"` 键；仓库配置已移除该行。
 
 ## 3. Ranger
 
@@ -63,12 +73,19 @@
 - `vcs_aware true`、`vcs_backend_git enabled`；
 - `hidden_filter` 忽略隐藏/缓存/备份文件；`show_hidden false`；
 - 鼠标启用 `mouse_enabled true`；`preview_files/directories true`；
-- 自定义键（非默认）：
-  - `q` quit、`Q` quit!、`;`/`:` console；
-  - `V` 在 nvim 打开当前路径、`T` 创建文件、`r` 打开方式菜单、`R` reload；
-  - `F` freeze、`Ctrl-R` reset、`Ctrl-L` redraw、`Ctrl-C` abort、`Esc` normal。
-- 完整标准 ranger 键位请用 `ranger` 内 `?` 查看；fish 的 `ra` 指向
-`ranger`（zsh 的 `ra` 指向 `yazi`），该项目前为备用文件管理器。
+- 键位：恢复使用 Ranger 默认键位（`j/k/h/l`、`Enter`、`V` visual、`E` edit、
+  `Ctrl-N` 新 tab、`t` tag toggle、`u` 系列等），仅在 `rc.conf` 末尾保留两个非冲突
+  扩展：
+  - `Ctrl-G` 运行 lazygit；
+  - `gF` 跳到 `~/.sconfig`。
+- `.config/ranger/commands.py` 中的自定义命令（`:toggleVCS`、`:mkcd`、`:fzf_select`、
+  `:compress`、`:extracthere`、`:paste_as_root`）仍可通过 console 调用，默认不绑定
+  快捷键；
+- 不再无条件 `source ~/.sconfig/ranger/rc.conf`（缺失时会导致启动崩溃）；如需私有
+  覆盖请自行在本地追加并确保文件存在；
+- 常用快捷键（含默认键位）见 [keybindings.md](./keybindings.md#ranger)；完整标准
+  ranger 键位也可用 `ranger` 内 `?` / `F1` 查看；fish 的 `ra` 指向
+  `ranger`（zsh 的 `ra` 指向 `yazi`），该项目前为备用文件管理器。
 
 ## 4. Fastfetch
 
@@ -126,7 +143,8 @@ customCommands:
   切换 `tuna`/`aliyun`/`ustc` 会替换此前受管镜像 host）；
 - **Linuxbrew**：通用 CLI 优先使用 brew（`/home/linuxbrew/.linuxbrew`，权限不允许回退
   `~/.linuxbrew`）；安装时使用 USTC 镜像环境变量；同一工具不会同时由 apt/brew 安装；
-- **pip**：本地 `~/.config/pip/pip.conf`（模板 `provision/templates/pip.conf`），
+- **pip**：本地 `~/.config/pip/pip.conf`（模板 `provision/templates/pip.conf`；
+  公司内网可用 `SETUP_MIRROR_PIP_INDEX_URL`/`SETUP_MIRROR_PIP_TRUSTED_HOST` 覆盖），
   cn 默认清华源并保留 `trusted-host` 及其他用户键；`official` 只移除受管覆盖键；
 - **Cargo/crates**：本地 `~/.cargo/config.toml`（模板
   `provision/templates/cargo-config.toml`），默认 `rsproxy-sparse`，保留

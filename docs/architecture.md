@@ -5,7 +5,9 @@
 `setup` 是 Linux（Ubuntu/WSL）开发环境的“配置 + provisioning 安装器 + agent 集成”仓库：
 
 - `setup.sh` 是薄入口：解析参数、加载 `provision/lib/` 与 `provision/tasks/`、
-  按依赖执行幂等任务并输出报告；
+  按依赖执行幂等任务并输出报告；联网步骤优先使用用户配置的代理（`SETUP_PROXY_URL`、
+  标准 `*_proxy` 环境变量、本机 privoxy 8118），失败最多回退直连一次，不可达时报告错误并
+  继续其余任务；
 - 支持镜像源、Clash Verge/proxychains4/privoxy 代理链、语言工具链、Linuxbrew/apt
   provider 分工、分组安装、`--check/--status` 只读状态检测、`--dry-run` 与 `--update`；
 - 通过 dotfiles 任务把仓库内配置软链到 `$HOME`、`~/.config`、`~/.codex`；
@@ -52,7 +54,8 @@ setup/
 - `dotfiles` 任务通过 `symlink_ensure <repo_rel> <home_rel>` 创建软链：
   已在正确目标则跳过；不同则备份后替换；`--dry-run` 不执行；
 - 目标已存在且不是指向同一路径的软链时，备份到
-  `bak_<YYYYmmddHHMMSS>/`（系统配置备份到 `~/.local/state/setup/backups/<timestamp>/`）；
+  `~/.local/state/setup/backups/<timestamp>/`（用户文件和系统配置统一集中，保留相对
+  路径；仓库根不产生 `bak_*`）；
 - 仓库自身通过 `. | .setup` 链为 `~/.setup`；
 - **机器相关配置不写仓库跟踪文件**：
 
@@ -263,7 +266,8 @@ WSL 检测：`WSL_DISTRO_NAME`/`WSL_INTEROP`，或 `/proc/version` 含
 - `opencode.jsonc` 中的 provider 配置包含本地 API key（`sk-1234` 这种
   内网占位/真实值需自行保管）；文档不复制其真实值；
 - provisioning 私有数据位于 `~/.config/setup/secrets.env`（600，不入仓库）：
-  `CLASH_PROFILE_URL`、`CLASH_HOST`、`CLASH_MIXED_PORT`；日志/报告不输出敏感值；
+  `SETUP_PROXY_URL`、`CLASH_PROFILE_URL`、`CLASH_HOST`、`CLASH_MIXED_PORT`；
+  日志/报告中代理凭证与环境变量敏感值脱敏；
 - `.gitconfig` 配置了 `http.proxy/https.proxy=127.0.0.1:8118`，由 `proxy` 组配置
   privoxy（8118）→ Clash（7897）转发；未启用代理/Clash 时 git 网络失败的处理见
   [troubleshooting.md](./troubleshooting.md)。

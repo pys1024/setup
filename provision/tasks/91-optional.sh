@@ -96,7 +96,7 @@ task_agent_cli_apply() {
         fi
         if command_exists npm; then
             setup_log_info "Installing optional agent CLI: $id ($selector)..."
-            if setup_exec_logged "npm: " npm install -g "$selector" >/dev/null 2>&1; then
+            if setup_run_network npm install -g "$selector" >/dev/null 2>&1; then
                 report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd" 2>/dev/null || echo "-")" "npm"
             else
                 report_add_tool "$id" "-" "failed" "-" "npm"
@@ -140,7 +140,7 @@ _optional_install_uv() {
         return 0
     fi
     if command_exists brew && _brew_formula_available uv; then
-        setup_exec_logged "brew: " brew install uv && return 0
+        setup_run_network env GIT_CONFIG_GLOBAL=/dev/null HOMEBREW_NO_AUTO_UPDATE=1 brew install uv && return 0
     fi
     local url installer
     setup_log_info "Installing uv (Python package manager)..."
@@ -170,12 +170,12 @@ task_python_extras_apply() {
             [[ -n "${missing[$tool]+x}" ]] || continue
             if command_exists uv; then
                 setup_log_info "Installing Python tool: $tool (uv tool)..."
-                if ! setup_exec_logged "uv: " uv tool install "$tool" >/dev/null 2>&1; then
+                if ! setup_run_network uv tool install "$tool" >/dev/null 2>&1; then
                     failed+=("$tool")
                 fi
             elif command_exists pip3; then
                 setup_log_info "Installing Python tool: $tool (pip --user)..."
-                if ! setup_exec_logged "pip: " pip3 install --user "$tool" >/dev/null 2>&1; then
+                if ! setup_run_network pip3 install --user "$tool" >/dev/null 2>&1; then
                     failed+=("$tool")
                 fi
             else

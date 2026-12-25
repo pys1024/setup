@@ -4,14 +4,15 @@
 # shellcheck shell=bash
 
 setup_init_paths() {
-    local lib_dir
+    local lib_dir backup_ts
     lib_dir="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
     SETUP_REPO_ROOT="${SETUP_REPO_ROOT:-$(cd -P "$lib_dir/../.." && pwd -P)}"
     SETUP_STATE_DIR="${SETUP_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/setup}"
     SETUP_CONFIG_DIR="${SETUP_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/setup}"
     SETUP_CACHE_DIR="${SETUP_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/setup}"
-    SETUP_BACKUP_DIR="${SETUP_BACKUP_DIR:-$SETUP_REPO_ROOT/bak_$(date +%Y%m%d%H%M%S)}"
-    SETUP_STATE_BACKUP_DIR="${SETUP_STATE_BACKUP_DIR:-$SETUP_STATE_DIR/backups/$(date +%Y%m%d%H%M%S)}"
+    backup_ts="$(date +%Y%m%d%H%M%S)"
+    SETUP_STATE_BACKUP_DIR="${SETUP_STATE_BACKUP_DIR:-$SETUP_STATE_DIR/backups/$backup_ts}"
+    SETUP_BACKUP_DIR="${SETUP_BACKUP_DIR:-$SETUP_STATE_BACKUP_DIR}"
     export SETUP_REPO_ROOT SETUP_STATE_DIR SETUP_CONFIG_DIR SETUP_CACHE_DIR
     export SETUP_BACKUP_DIR SETUP_STATE_BACKUP_DIR
     SETUP_STDOUT_TTY=0
@@ -178,6 +179,17 @@ setup_progress_line() {
         "$detail"
 }
 
+setup_divider_text() {
+    local width="${1:-80}"
+    [[ "$width" =~ ^[0-9]+$ && "$width" -gt 0 ]] || width=80
+    printf '%*s' "$width" '' | tr ' ' '-'
+}
+
+setup_print_divider() {
+    local width="${1:-80}"
+    printf '%s%s%s\n' "$(setup_color dim)" "$(setup_divider_text "$width")" "$(setup_color reset)"
+}
+
 setup_ui_truncate() {
     local text="$1" max="${2:-80}" out="" ch add width=0 i
     text="${text//$'\n'/ }"
@@ -229,20 +241,21 @@ setup_ui_render() {
     desc="${SETUP_UI_CURRENT_DESC:-preparing...}"
     desc_t="$(setup_ui_truncate "$desc" $((SETUP_UI_COLS - 22)))"
     last_t="$(setup_ui_truncate "${SETUP_UI_LAST_MESSAGE:-waiting for tasks...}" $((SETUP_UI_COLS - 8)))"
-    local line1 line2 line3 row
+    local line1 line2 line3 divider row
     row=$((SETUP_UI_SCROLL_ROWS + 1))
+    divider="${dim}$(setup_divider_text "$SETUP_UI_COLS")${reset}"
     line1="${dim}[${elapsed}]${reset} ${bar} ${bold}${idx}/${total}${reset} (${pct}%)"
     line2="${cyan}${bold}Current:${reset} ${bold}${current_id}${reset} ${magenta}[${group}]${reset} ${desc_t}"
     line3="${dim}Last:${reset} ${last_t}"
-    printf '\033[s\033[%d;1H\033[2K%s\033[%d;1H\033[2K%s\033[%d;1H\033[2K%s\033[u' \
-        "$row" "$line1" "$((row + 1))" "$line2" "$((row + 2))" "$line3"
+    printf '\033[s\033[%d;1H\033[2K%s\033[%d;1H\033[2K%s\033[%d;1H\033[2K%s\033[%d;1H\033[2K%s\033[u' \
+        "$row" "$divider" "$((row + 1))" "$line1" "$((row + 2))" "$line2" "$((row + 3))" "$line3"
 }
 
 setup_ui_tick() {
     [[ "${SETUP_UI_ACTIVE:-0}" == "1" && -t 1 ]] || return 0
     local elapsed row
     elapsed="$(setup_elapsed_hms)"
-    row=$((SETUP_UI_SCROLL_ROWS + 1))
+    row=$((SETUP_UI_SCROLL_ROWS + 2))
     printf '\033[s\033[%d;1H%s[%s]%s\033[u' "$row" "$(setup_color dim)" "$elapsed" "$(setup_color reset)"
 }
 
@@ -258,7 +271,7 @@ setup_ui_init() {
     if [[ "$rows" -lt 12 || "$cols" -lt 40 ]]; then return 0; fi
     SETUP_UI_ROWS="$rows"
     SETUP_UI_COLS="$cols"
-    SETUP_UI_STATUS_LINES=3
+    SETUP_UI_STATUS_LINES=4
     SETUP_UI_SCROLL_ROWS=$((rows - SETUP_UI_STATUS_LINES))
     SETUP_UI_CURRENT_INDEX=0
     SETUP_UI_TOTAL=0
@@ -313,9 +326,15 @@ setup_log_action() {
 }
 
 _setup_cmd_display() {
-    local out="" arg
+    local out="" arg shown
     for arg in "$@"; do
-        out+="$(printf '%q' "$arg") "
+        case "$arg" in
+            http_proxy=*|https_proxy=*|all_proxy=*|HTTP_PROXY=*|HTTPS_PROXY=*|ALL_PROXY=*)
+                shown="${arg%%=*}=<redacted>"
+                ;;
+            *) shown="$arg" ;;
+        esac
+        out+="$(printf '%q' "$shown") "
     done
     printf '%s' "${out% }"
 }
@@ -768,30 +787,236 @@ port_tcp_open() {
 # Fetch a URL body. Tries ready local proxy chain first when available (or when
 # SETUP_USE_PROXY=1), then direct with proxy variables cleared so a dead 8118
 # proxy or inherited proxy environment cannot hang/fail setup.
-setup_run_network() {
-    if [[ "${SETUP_USE_PROXY:-0}" == "1" ]] || port_tcp_open 127.0.0.1 8118; then
-        setup_exec_logged "network(proxy): " env http_proxy=http://127.0.0.1:8118 https_proxy=http://127.0.0.1:8118 \
-            HTTP_PROXY=http://127.0.0.1:8118 HTTPS_PROXY=http://127.0.0.1:8118 "$@"
+_setup_proxy_url_endpoint() {
+    local url="$1" rest host port
+    rest="$url"
+    if [[ "$rest" == *://* ]]; then rest="${rest#*://}"; fi
+    rest="${rest%%/*}"
+    rest="${rest##*@}"
+    if [[ "$rest" == \[*\]:* ]]; then
+        host="${rest%%]*}"
+        host="${host#\[}"
+        port="${rest##*:}"
+    elif [[ "$rest" == *:* ]]; then
+        host="${rest%:*}"
+        port="${rest##*:}"
     else
-        setup_exec_logged "network(direct): " env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy "$@"
+        host="$rest"
+        port=""
     fi
+    printf '%s\t%s' "$host" "$port"
 }
 
+_setup_proxy_url_is_dead_loopback() {
+    local url="$1" endpoint host port
+    endpoint="$(_setup_proxy_url_endpoint "$url")"
+    host="${endpoint%%$'\t'*}"
+    port="${endpoint#*$'\t'}"
+    case "$host" in
+        127.0.0.1|localhost|::1|0.0.0.0) ;;
+        *) return 1 ;;
+    esac
+    [[ -n "$port" ]] || return 1
+    ! port_tcp_open "$host" "$port" 1
+}
+
+# Resolve the network proxy to use: explicit SETUP_PROXY_URL/secrets, standard
+# proxy environment variables, or the local privoxy chain on 127.0.0.1:8118.
+setup_network_refresh() {
+    local url="" source="" key val
+    SETUP_NET_PROXY_URL=""
+    SETUP_NET_PROXY_SOURCE=""
+    if [[ -n "${SETUP_PROXY_URL:-}" ]]; then
+        url="$SETUP_PROXY_URL"
+        source="explicit"
+    elif declare -F secrets_get >/dev/null 2>&1; then
+        if val="$(secrets_get SETUP_PROXY_URL 2>/dev/null)" && [[ -n "$val" ]]; then
+            url="$val"
+            source="secret"
+        fi
+    fi
+    if [[ -z "$url" ]]; then
+        for key in https_proxy HTTPS_PROXY http_proxy HTTP_PROXY all_proxy ALL_PROXY; do
+            val="${!key:-}"
+            if [[ -n "$val" ]]; then
+                url="$val"
+                source="env"
+                break
+            fi
+        done
+        if [[ -n "$url" ]] && _setup_proxy_url_is_dead_loopback "$url"; then
+            url=""
+            source=""
+        fi
+    fi
+    if [[ -z "$url" ]]; then
+        if [[ "${SETUP_USE_PROXY:-0}" == "1" ]] || port_tcp_open 127.0.0.1 8118; then
+            url="http://127.0.0.1:8118"
+            source="local"
+        fi
+    fi
+    SETUP_NET_PROXY_URL="$url"
+    SETUP_NET_PROXY_SOURCE="$source"
+    export SETUP_NET_PROXY_URL SETUP_NET_PROXY_SOURCE
+}
+
+# Populate _SETUP_NET_ENV_TOKENS for `env`, e.g. env "${tokens[@]}" command.
+setup_network_env_tokens() {
+    local mode="${1:-direct}" proxy_url="${SETUP_NET_PROXY_URL:-}" source="${SETUP_NET_PROXY_SOURCE:-}"
+    _SETUP_NET_ENV_TOKENS=()
+    if [[ "$mode" == "proxy" && -n "$proxy_url" ]]; then
+        local hp hsp HP HSP ap AP np NP
+        if [[ "$source" == "env" ]]; then
+            hp="${http_proxy:-${HTTP_PROXY:-$proxy_url}}"
+            hsp="${https_proxy:-${HTTPS_PROXY:-$hp}}"
+            HP="${HTTP_PROXY:-${http_proxy:-$hsp}}"
+            HSP="${HTTPS_PROXY:-${https_proxy:-$hsp}}"
+            ap="${all_proxy:-${ALL_PROXY:-}}"
+            AP="${ALL_PROXY:-${all_proxy:-}}"
+        else
+            hp="$proxy_url"
+            hsp="$proxy_url"
+            HP="$proxy_url"
+            HSP="$proxy_url"
+            ap=""
+            AP=""
+        fi
+        np="${no_proxy:-${NO_PROXY:-localhost,127.0.0.1,::1}}"
+        NP="${NO_PROXY:-${no_proxy:-$np}}"
+        _SETUP_NET_ENV_TOKENS=(
+            -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY
+            -u ALL_PROXY -u all_proxy -u no_proxy -u NO_PROXY
+            "http_proxy=$hp" "https_proxy=$hsp" "HTTP_PROXY=$HP" "HTTPS_PROXY=$HSP"
+        )
+        [[ -n "$ap" ]] && _SETUP_NET_ENV_TOKENS+=("all_proxy=$ap")
+        [[ -n "$AP" ]] && _SETUP_NET_ENV_TOKENS+=("ALL_PROXY=$AP")
+        _SETUP_NET_ENV_TOKENS+=("no_proxy=$np" "NO_PROXY=$NP")
+        return 0
+    fi
+    _SETUP_NET_ENV_TOKENS=(
+        -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY
+        -u ALL_PROXY -u all_proxy -u no_proxy -u NO_PROXY
+    )
+}
+
+_setup_url_for_log() {
+    local url="$1"
+    url="${url%%\?*}"
+    url="${url%%#*}"
+    if [[ "$url" =~ ^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]+@(.*)$ ]]; then
+        url="${BASH_REMATCH[1]}***@${BASH_REMATCH[2]}"
+    fi
+    printf '%s' "$url"
+}
+
+# Run a command with user/configured proxy first, then direct fallback once.
+setup_run_network() {
+    local rc=0 direct_rc=0
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens proxy
+        setup_exec_logged "network(proxy): " env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || rc=$?
+        if [[ "$rc" -eq 0 ]]; then
+            return 0
+        fi
+        if [[ "${SETUP_NETWORK_RETRY_DIRECT:-1}" == "1" ]]; then
+            setup_log_warn "network command failed via proxy (exit $rc); retrying direct"
+            setup_network_env_tokens direct
+            setup_exec_logged "network(direct): " env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || direct_rc=$?
+            if [[ "$direct_rc" -eq 0 ]]; then
+                return 0
+            fi
+            setup_log_error "network command failed via proxy and direct (proxy=$rc direct=$direct_rc)"
+            return "$direct_rc"
+        fi
+        setup_log_error "network command failed via proxy (exit $rc)"
+        return "$rc"
+    fi
+    setup_network_env_tokens direct
+    setup_exec_logged "network(direct): " env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        setup_log_error "network command failed (direct, exit $rc)"
+    fi
+    return "$rc"
+}
+
+# Same strategy for root commands where proxy env must be placed after sudo.
+setup_run_network_root() {
+    local rc=0 direct_rc=0
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens proxy
+        run_root env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || rc=$?
+        if [[ "$rc" -eq 0 ]]; then
+            return 0
+        fi
+        if [[ "${SETUP_NETWORK_RETRY_DIRECT:-1}" == "1" ]]; then
+            setup_log_warn "root network command failed via proxy (exit $rc); retrying direct"
+            setup_network_env_tokens direct
+            run_root env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || direct_rc=$?
+            if [[ "$direct_rc" -eq 0 ]]; then
+                return 0
+            fi
+            setup_log_error "root network command failed via proxy and direct (proxy=$rc direct=$direct_rc)"
+            return "$direct_rc"
+        fi
+        setup_log_error "root network command failed via proxy (exit $rc)"
+        return "$rc"
+    fi
+    setup_network_env_tokens direct
+    run_root env "${_SETUP_NET_ENV_TOKENS[@]}" "$@" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        setup_log_error "root network command failed (direct, exit $rc)"
+    fi
+    return "$rc"
+}
+
+# Fetch a URL body. Tries configured proxy first when available, then direct,
+# with bounded timeouts so unreachable hosts fail fast.
 setup_curl_fetch() {
     local url="$1"
     shift || true
-    local -a base=(curl -fsSL --connect-timeout 10 --max-time 120 "$@")
-    local body=""
-    if [[ "${SETUP_USE_PROXY:-0}" == "1" ]] || port_tcp_open 127.0.0.1 8118; then
-        if body="$(setup_exec_logged "fetch(proxy): " env http_proxy=http://127.0.0.1:8118 https_proxy=http://127.0.0.1:8118 \
-            HTTP_PROXY=http://127.0.0.1:8118 HTTPS_PROXY=http://127.0.0.1:8118 \
-            "${base[@]}" "$url" 2>/dev/null)"; then
+    local connect="${SETUP_NETWORK_CONNECT_TIMEOUT:-8}"
+    local max_time="${SETUP_NETWORK_MAX_TIME:-60}"
+    local -a base=(curl -fsSL --connect-timeout "$connect" --max-time "$max_time" "$@")
+    local body="" rc=0
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens proxy
+        rc=0
+        body="$(setup_exec_logged "fetch(proxy): " env "${_SETUP_NET_ENV_TOKENS[@]}" "${base[@]}" "$url" 2>/dev/null)" || rc=$?
+        if [[ "$rc" -eq 0 ]]; then
             printf '%s' "$body"
             return 0
         fi
+        setup_log_warn "fetch failed via proxy; trying direct: $(_setup_url_for_log "$url")"
     fi
-    setup_exec_logged "fetch(direct): " env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy \
-        "${base[@]}" "$url"
+    setup_network_env_tokens direct
+    rc=0
+    body="$(setup_exec_logged "fetch(direct): " env "${_SETUP_NET_ENV_TOKENS[@]}" "${base[@]}" "$url" 2>/dev/null)" || rc=$?
+    if [[ "$rc" -eq 0 ]]; then
+        printf '%s' "$body"
+        return 0
+    fi
+    setup_log_error "fetch failed (proxy/direct): $(_setup_url_for_log "$url")"
+    return "$rc"
+}
+
+setup_curl_probe() {
+    local url="$1"
+    local connect="${SETUP_NETWORK_PROBE_CONNECT_TIMEOUT:-5}"
+    local max_time="${SETUP_NETWORK_PROBE_MAX_TIME:-15}"
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens proxy
+        if setup_exec_logged "probe(proxy): " env "${_SETUP_NET_ENV_TOKENS[@]}" \
+            curl -fsI --connect-timeout "$connect" --max-time "$max_time" "$url" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    setup_network_env_tokens direct
+    setup_exec_logged "probe(direct): " env "${_SETUP_NET_ENV_TOKENS[@]}" \
+        curl -fsI --connect-timeout "$connect" --max-time "$max_time" "$url" >/dev/null 2>&1
 }
 
 download_cached() {
@@ -799,6 +1024,8 @@ download_cached() {
     local cache_dir="${SETUP_CACHE_DIR}/downloads"
     local dest="$cache_dir/$filename"
     local tmp rc=1
+    local connect="${SETUP_NETWORK_DOWNLOAD_CONNECT_TIMEOUT:-10}"
+    local max_time="${SETUP_NETWORK_DOWNLOAD_MAX_TIME:-300}"
 
     _download_valid() {
         local f="$1"
@@ -822,23 +1049,25 @@ download_cached() {
     fi
     mkdir -p "$cache_dir" || return 1
     tmp="$(mktemp "$cache_dir/.${filename}.XXXXXX")" || return 1
-    local -a curl_cmd=(curl -fL --connect-timeout 10 --max-time 300 -o "$tmp" "$url")
+    local -a curl_cmd=(curl -fL --connect-timeout "$connect" --max-time "$max_time" -o "$tmp" "$url")
 
-    if [[ "${SETUP_USE_PROXY:-0}" == "1" ]] || port_tcp_open 127.0.0.1 8118; then
+    setup_network_refresh
+    if [[ -n "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens proxy
         rc=0
-        http_proxy="http://127.0.0.1:8118" https_proxy="http://127.0.0.1:8118" \
-            HTTP_PROXY="http://127.0.0.1:8118" HTTPS_PROXY="http://127.0.0.1:8118" \
-            setup_exec_logged "download(proxy): " "${curl_cmd[@]}" || rc=$?
+        setup_exec_logged "download(proxy): " env "${_SETUP_NET_ENV_TOKENS[@]}" "${curl_cmd[@]}" || rc=$?
         if [[ "$rc" -ne 0 ]]; then
             rm -f "$tmp"
+            setup_log_warn "download failed via proxy; trying direct: $filename"
         fi
     fi
-    if [[ "$rc" -ne 0 ]]; then
+    if [[ "$rc" -ne 0 || -z "${SETUP_NET_PROXY_URL:-}" ]]; then
+        setup_network_env_tokens direct
         rc=0
-        setup_exec_logged "download(direct): " env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy \
-            "${curl_cmd[@]}" || rc=$?
+        setup_exec_logged "download(direct): " env "${_SETUP_NET_ENV_TOKENS[@]}" "${curl_cmd[@]}" || rc=$?
         if [[ "$rc" -ne 0 ]]; then
             rm -f "$tmp"
+            setup_log_error "download failed (proxy/direct): $filename from $(_setup_url_for_log "$url"); pre-place it in $dest"
             return 1
         fi
     fi
@@ -847,6 +1076,7 @@ download_cached() {
         got="$(sha256sum "$tmp" | awk '{print $1}')"
         if [[ "$got" != "$sha" ]]; then
             rm -f "$tmp"
+            setup_log_error "download checksum mismatch: $filename"
             return 1
         fi
     fi

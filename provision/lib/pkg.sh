@@ -66,8 +66,8 @@ aptitude_bootstrap() {
         return 0
     fi
     setup_log_info "Bootstrapping aptitude with apt-get"
-    run_root apt-get update || return 1
-    run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y aptitude || return 1
+    setup_run_network_root apt-get update || return 1
+    setup_run_network_root DEBIAN_FRONTEND=noninteractive apt-get install -y aptitude || return 1
     command_exists aptitude || return 1
     APT_BOOTSTRAPPED_THIS_RUN=1
     return 0
@@ -95,10 +95,10 @@ aptitude_install_missing() {
     aptitude_bootstrap || return 1
     if [[ "$already_had_aptitude" == "1" && "${APT_BOOTSTRAPPED_THIS_RUN:-0}" != "1" ]]; then
         setup_log_info "Updating apt package lists (aptitude update)"
-        run_root env DEBIAN_FRONTEND=noninteractive aptitude update || return 1
+        setup_run_network_root DEBIAN_FRONTEND=noninteractive aptitude update || return 1
     fi
     setup_log_info "Installing apt packages: ${missing[*]}"
-    run_root env DEBIAN_FRONTEND=noninteractive aptitude -y install "${missing[@]}" || return 1
+    setup_run_network_root DEBIAN_FRONTEND=noninteractive aptitude -y install "${missing[@]}" || return 1
     return 0
 }
 
@@ -114,10 +114,10 @@ aptitude_upgrade() {
     fi
     aptitude_bootstrap || return 1
     setup_log_info "Updating apt package lists (aptitude update)"
-    run_root env DEBIAN_FRONTEND=noninteractive aptitude update || return 1
+    setup_run_network_root DEBIAN_FRONTEND=noninteractive aptitude update || return 1
     setup_log_info "Upgrading apt packages ($action)..."
     local output rc=0
-    output="$(run_root env DEBIAN_FRONTEND=noninteractive aptitude -y "$action" 2>&1)" || rc=$?
+    output="$(setup_run_network_root DEBIAN_FRONTEND=noninteractive aptitude -y "$action" 2>&1)" || rc=$?
     APT_UPGRADE_SUMMARY="$(printf '%s\n' "$output" | tail -n 1)"
     if [[ "$rc" -ne 0 ]]; then
         setup_log_error "aptitude $action failed: ${APT_UPGRADE_SUMMARY:-exit $rc}"
@@ -275,24 +275,29 @@ provider_detect() {
 }
 
 _brew_mirror_env_vars() {
-    local policy host
+    local policy host base
     policy="${SETUP_MIRROR:-cn}"
     if [[ "$policy" == "auto" ]] && declare -F mirror_policy >/dev/null 2>&1; then
         policy="$(mirror_policy)"
     fi
-    if declare -F mirror_apt_host >/dev/null 2>&1; then
-        host="$(mirror_apt_host)"
-    else
-        host="mirrors.ustc.edu.cn"
-    fi
     if [[ "$policy" == "official" ]]; then
         return 0
     fi
-    printf 'HOMEBREW_BREW_GIT_REMOTE=https://%s/brew.git\n' "$host"
-    printf 'HOMEBREW_CORE_GIT_REMOTE=https://%s/homebrew-core.git\n' "$host"
-    printf 'HOMEBREW_BOTTLE_DOMAIN=https://%s/homebrew-bottles\n' "$host"
-    printf 'HOMEBREW_API_DOMAIN=https://%s/homebrew-bottles/api\n' "$host"
-    printf 'HOMEBREW_CASK_GIT_REMOTE=https://%s/homebrew-cask.git\n' "$host"
+    if declare -F mirror_brew_base_url >/dev/null 2>&1; then
+        base="$(mirror_brew_base_url)"
+    else
+        if declare -F mirror_apt_host >/dev/null 2>&1; then
+            host="$(mirror_apt_host)"
+        else
+            host="mirrors.ustc.edu.cn"
+        fi
+        base="https://$host"
+    fi
+    printf 'HOMEBREW_BREW_GIT_REMOTE=%s/brew.git\n' "$base"
+    printf 'HOMEBREW_CORE_GIT_REMOTE=%s/homebrew-core.git\n' "$base"
+    printf 'HOMEBREW_BOTTLE_DOMAIN=%s/homebrew-bottles\n' "$base"
+    printf 'HOMEBREW_API_DOMAIN=%s/homebrew-bottles/api\n' "$base"
+    printf 'HOMEBREW_CASK_GIT_REMOTE=%s/homebrew-cask.git\n' "$base"
 }
 
 brew_ensure_installed() {

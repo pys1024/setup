@@ -5,7 +5,7 @@ source "$PROJECT_ROOT/provision/lib/task.sh"
 source "$PROJECT_ROOT/provision/lib/report.sh"
 source "$PROJECT_ROOT/provision/lib/pkg.sh"
 
-export TEST_MOCK_BIN APT_LOG="$TEST_TMP/apt.log" INSTALLED_FILE="$TEST_TMP/installed"
+export TEST_MOCK_BIN APT_LOG="$TEST_TMP/apt.log" APT_ENV_LOG="$TEST_TMP/apt-env.log" INSTALLED_FILE="$TEST_TMP/installed"
 export MOCK_APTITUDE_MISSING=0
 export APTITUDE_FAIL=0
 : > "$APT_LOG"
@@ -28,6 +28,7 @@ EOF
 mock_cmd aptitude <<'EOF'
 #!/usr/bin/env bash
 printf 'aptitude %s\n' "$*" >> "$APT_LOG"
+printf 'http_proxy=%s\nhttps_proxy=%s\n' "${http_proxy:-}" "${https_proxy:-}" >> "$APT_ENV_LOG"
 if [[ "${APTITUDE_FAIL:-0}" == "1" && "$*" == *install* ]]; then
     exit 1
 fi
@@ -80,7 +81,28 @@ IS_WSL=0
 manifest_condition_ok "ubuntu>=22.04" || fail "ubuntu >= condition"
 OS_VERSION_ID=20.04
 manifest_condition_ok "ubuntu>=22.04" && fail "ubuntu >= false"
+manifest_condition_ok "ubuntu<20.04" && fail "ubuntu < false"
+OS_VERSION_ID=18.04
+manifest_condition_ok "ubuntu<20.04" || fail "ubuntu < condition"
 OS_VERSION_ID=24.04
+
+# Real manifest: release-specific apt package selection
+REAL_MANIFEST="$PROJECT_ROOT/provision/manifests/apt-packages.tsv"
+export SETUP_APT_MANIFEST="$REAL_MANIFEST"
+: > "$INSTALLED_FILE"
+OS_ID=ubuntu
+OS_VERSION_ID=18.04
+missing_1804="$(manifest_apt_missing)"
+assert_contains "$missing_1804" "libncurses5-dev" "18.04 uses libncurses5-dev"
+[[ "$missing_1804" != *"libncurses-dev"$'\n'* && "$missing_1804" != *"libncurses-dev "* ]] || fail "18.04 must not require libncurses-dev"
+[[ "$missing_1804" != *"wl-clipboard"* ]] || fail "18.04 must not require wl-clipboard"
+OS_VERSION_ID=20.04
+missing_2004="$(manifest_apt_missing)"
+assert_contains "$missing_2004" "libncurses-dev" "20.04 uses libncurses-dev"
+assert_contains "$missing_2004" "wl-clipboard" "20.04 uses wl-clipboard"
+[[ "$missing_2004" != *"libncurses5-dev"* ]] || fail "20.04 must not require libncurses5-dev"
+OS_VERSION_ID=24.04
+export SETUP_APT_MANIFEST="$MANIFEST"
 
 # bootstrap only when aptitude missing
 rm -f "$TEST_TMP/aptitude_installed"
@@ -188,6 +210,15 @@ task_run_selected || fail "system full update run"
 assert_contains "$(cat "$APT_LOG")" "aptitude -y full-upgrade" "full-upgrade flag"
 SETUP_APT_FULL_UPGRADE=0
 SETUP_MODE="ensure"
+
+# configured proxy is passed through sudo to aptitude
+printf 'alpha\n' > "$INSTALLED_FILE"
+: > "$APT_LOG"; : > "$APT_ENV_LOG"
+export SETUP_PROXY_URL="http://proxy.corp.example:8080"
+aptitude_install_missing beta || fail "apt proxy install failed"
+assert_contains "$(cat "$APT_ENV_LOG")" "http_proxy=http://proxy.corp.example:8080" "apt uses configured proxy"
+assert_contains "$(cat "$APT_ENV_LOG")" "https_proxy=http://proxy.corp.example:8080" "apt uses configured https proxy"
+unset SETUP_PROXY_URL
 
 # failure in system is FAILED but subsequent task continues
 report_init
