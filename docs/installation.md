@@ -103,7 +103,11 @@ systemd 服务等）统一经 `run_root` 执行。正常交互运行时 `setup.s
   `yq`、`rainbarf`、`byobu`、`yazi`/`ya`、`ranger`、`fastfetch`、`taplo`、Rust CLI 有
   brew formula 的工具以及 `go` 等；Linuxbrew 默认安装 `/home/linuxbrew/.linuxbrew`
   （权限不允许回退 `~/.linuxbrew`）；首选 provider 不可用或安装失败时，`brew,cargo`
-  工具会按顺序回退 cargo（例如 `yazi` 安装 `yazi-fm`，`ya` 安装 `yazi-cli`）；
+  工具会按顺序回退 cargo（例如 `yazi`/`ya` 使用官方 `cargo install --force yazi-build`
+  一次安装两个二进制；需要 Rust >= 1.95、make/gcc、crates.io 与 GitHub 访问；若 Cargo
+  配置了 crates.io source replacement，脚本会使用隔离的临时 `CARGO_HOME` 保证
+  `yazi-build` 正常执行，纯内网无法访问 crates.io/GitHub 时该 fallback 会失败，建议预置
+  官方 release 二进制/缓存）；
 - **nvm**：Node.js/npm（默认 Node LTS；Ubuntu 18.04 因 glibc 2.27 默认 Node 16，
   可用 `SETUP_NODE_VERSION` 覆盖；节点下载/registry 使用 npmmirror；不使用 apt/brew node）；
 - **rustup**：Rust（rsproxy；不使用 apt/brew rust）；Rust 子命令/无 brew fallback 才用 cargo；

@@ -31,8 +31,13 @@
 ## 2. Yazi
 
 当前 Yazi 版本：`26.9.1`。配置：`.config/yazi/`。安装优先 Linuxbrew formula `yazi`
-（同时提供 `yazi` 与 `ya`）；brew 不可用或安装失败时自动回退 cargo：`yazi-fm` 提供
-`yazi`，`yazi-cli` 提供 `ya`。
+（同时提供 `yazi` 与 `ya`）；brew 不可用或安装失败时自动回退 cargo：执行上游最新的
+`cargo install --force yazi-build`（该包装 crate 会同时安装 `yazi` 和 `ya`）。
+Cargo fallback 需要 Rust >= 1.95、gcc/make、可访问 crates.io 与 GitHub（`yazi-build`
+会 clone 源码构建）；公司内网无法访问这些资源时会失败，此时应使用预置的官方 release
+二进制/内部缓存/内部 `.deb`。启用 crates.io source replacement 时，setup 会使用隔离的
+临时 `CARGO_HOME`，并显式设置 `CARGO_INSTALL_ROOT` 与 `--root` 指向用户 Cargo bin 目录，
+避免 `yazi-build` 因 registry 路径检查跳过 yazi/ya 安装，或把二进制误装到临时目录后被清理。
 
 - `yazi.toml`：mgr/preview/opener/plugin 配置；
   - `opener` 使用新占位符语法：`%s`、`%s1`、`%d1`；

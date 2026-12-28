@@ -17,6 +17,7 @@ export BREW_INSTALLED="$TEST_TMP/brew-installed"
 export CARGO_INSTALLED="$TEST_TMP/cargo-installed"
 export BREW_OUTDATED="$TEST_TMP/brew-outdated"
 export SETUP_BREW_PREFIX="$TEST_TMP/brew-prefix"
+export CARGO_HOME="$TEST_HOME/.cargo"
 export MOCK_BREW_MISSING=0
 export MOCK_BREW_UNAVAILABLE=0
 export MOCK_BREW_INSTALL_FAIL=0
@@ -97,12 +98,22 @@ if [[ "${1:-}" == "install" && "${2:-}" == "--list" ]]; then
 fi
 if [[ "${1:-}" == "install" ]]; then
     shift
+    local_crate=""
+    local_root="${CARGO_HOME:-$HOME/.cargo}"
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --locked) shift ;;
-            *) echo "$1" >> "$CARGO_INSTALLED"; shift ;;
+            --locked|--force) shift ;;
+            --root) local_root="$2"; shift 2 ;;
+            *) local_crate="$1"; echo "$1" >> "$CARGO_INSTALLED"; shift ;;
         esac
     done
+    if [[ "$local_crate" == "yazi-build" ]]; then
+        printf 'yazi-build-install-root=%s\n' "${CARGO_INSTALL_ROOT:-}" >> "$CARGO_LOG"
+        mkdir -p "$local_root/bin"
+        printf '#!/usr/bin/env bash\nexit 0\n' > "$local_root/bin/yazi"
+        printf '#!/usr/bin/env bash\nexit 0\n' > "$local_root/bin/ya"
+        chmod +x "$local_root/bin/yazi" "$local_root/bin/ya"
+    fi
     exit 0
 fi
 exit 0
@@ -156,6 +167,7 @@ source "$PROJECT_ROOT/provision/tasks/90-tools.sh"
 reset_state() {
     : > "$APT_LOG"; : > "$BREW_LOG"; : > "$CARGO_LOG"; : > "$CURL_LOG"; : > "$BREW_ENV_LOG"
     : > "$APT_INSTALLED"; : > "$BREW_INSTALLED"; : > "$CARGO_INSTALLED"; : > "$BREW_OUTDATED"
+    rm -rf "$CARGO_HOME/bin"
     report_init
     SETUP_MODE="ensure"
     SETUP_DRY_RUN=0
@@ -271,7 +283,7 @@ pd="$(provider_detect bat)" || fail "provider detect bat after cargo install"
 assert_eq "cargo" "${pd%%$'\t'*}" "bat provider cargo after install"
 MOCK_BREW_UNAVAILABLE=0
 
-# 4b) brew install failure -> cargo fallback for yazi/yazi-cli
+# 4b) brew install failure -> cargo fallback via yazi-build
 reset_state
 cat > "$TOOLS_MANIFEST" <<'EOF'
 jq	cli	1	1	brew,apt	jq	jq	ok	ok	jq
@@ -283,8 +295,8 @@ jq	cli	1	jq	jq
 yazi	cli	1	yazi	yazi
 EOF
 cat > "$CARGO_MANIFEST" <<'EOF'
-yazi-fm	yazi	cli	1	yazi
-yazi-cli	ya	cli	1	yazi-cli
+yazi-build	yazi	cli	1	yazi
+yazi-build	ya	cli	1	yazi-cli
 EOF
 echo jq > "$APT_INSTALLED"
 MOCK_BREW_INSTALL_FAIL=1
@@ -292,14 +304,45 @@ task_cli_apply || fail "brew install failure cargo fallback failed"
 brew_log="$(cat "$BREW_LOG")"
 assert_contains "$brew_log" "brew install yazi" "brew attempted before cargo fallback"
 cargo_log="$(cat "$CARGO_LOG")"
-assert_contains "$cargo_log" "cargo install --locked yazi-fm" "cargo fallback installs yazi-fm"
-assert_contains "$cargo_log" "cargo install --locked yazi-cli" "cargo fallback installs yazi-cli"
+assert_contains "$cargo_log" "cargo install --force yazi-build" "cargo fallback installs yazi-build"
+[[ "$cargo_log" != *"yazi-fm"* && "$cargo_log" != *"yazi-cli"* ]] || fail "old yazi-fm/yazi-cli crates must not be used"
+assert_eq "1" "$(grep -c 'cargo install --force yazi-build' "$CARGO_LOG")" "yazi-build installed once"
 pd="$(provider_detect yazi)" || fail "provider detect yazi after cargo fallback"
 assert_eq "cargo" "${pd%%$'\t'*}" "yazi provider cargo after brew failure"
 pd="$(provider_detect ya)" || fail "provider detect ya after cargo fallback"
 assert_eq "cargo" "${pd%%$'\t'*}" "ya provider cargo after brew failure"
 MOCK_BREW_INSTALL_FAIL=0
+
+# 4c) source replacement: yazi-build uses an isolated crates.io cargo home/root
+reset_state
+cat > "$TOOLS_MANIFEST" <<'EOF'
+jq	cli	1	1	brew,apt	jq	jq	ok	ok	jq
+yazi	cli	1	1	brew,cargo	yazi	yazi	ok	ok	yazi
+ya	cli	1	1	brew,cargo	yazi	ya	ok	ok	ya
+EOF
+cat > "$CARGO_MANIFEST" <<'EOF'
+yazi-build	yazi	cli	1	yazi
+yazi-build	ya	cli	1	yazi-cli
+EOF
+echo jq > "$APT_INSTALLED"
+mkdir -p "$CARGO_HOME"
+printf '[source.crates-io]\nreplace-with = "rsproxy-sparse"\n' > "$CARGO_HOME/config.toml"
+MOCK_BREW_INSTALL_FAIL=1
+task_cli_apply || fail "yazi-build source replacement fallback failed"
+cargo_log="$(cat "$CARGO_LOG")"
+assert_contains "$cargo_log" "cargo install --force yazi-build --root $CARGO_HOME" "yazi-build uses --root under source replacement"
+assert_contains "$cargo_log" "yazi-build-install-root=$CARGO_HOME" "yazi-build copies binaries to user cargo root"
+MOCK_BREW_INSTALL_FAIL=0
+rm -f "$CARGO_HOME/config.toml"
 write_manifests
+
+# 4d) stale yazi-build tracking without yazi binary must reinstall
+reset_state
+echo yazi-build > "$CARGO_INSTALLED"
+: > "$CARGO_LOG"
+cargo_install_missing yazi-build || fail "stale yazi-build reinstall failed"
+assert_contains "$(cat "$CARGO_LOG")" "cargo install --force yazi-build" "stale yazi-build is reinstalled"
+[[ -x "$CARGO_HOME/bin/yazi" && -x "$CARGO_HOME/bin/ya" ]] || fail "yazi-build binaries missing after reinstall"
 
 # 5) update mode brew task upgrades managed outdated only
 reset_state
@@ -350,8 +393,8 @@ assert_eq "brew,cargo" "$TOOL_PROVIDER_PREFS" "real yazi providers"
 _tool_load ya || fail "real manifest ya missing"
 assert_eq "brew,cargo" "$TOOL_PROVIDER_PREFS" "real ya providers"
 _cargo_crate_for_binary yazi || fail "real cargo yazi mapping missing"
-assert_eq "yazi-fm" "$CARGO_TOOL_CRATE" "real cargo yazi crate"
+assert_eq "yazi-build" "$CARGO_TOOL_CRATE" "real cargo yazi crate"
 _cargo_crate_for_binary ya || fail "real cargo ya mapping missing"
-assert_eq "yazi-cli" "$CARGO_TOOL_CRATE" "real cargo ya crate"
+assert_eq "yazi-build" "$CARGO_TOOL_CRATE" "real cargo ya crate"
 
 echo "PASS test_brew_tools"

@@ -154,7 +154,7 @@ task_cli_apply() {
     fi
 
     # If the preferred provider failed to install, try the remaining providers
-    # in manifest order (for example brew -> cargo for yazi/yazi-cli).
+    # in manifest order (for example brew -> cargo for yazi-build/yazi/ya).
     while IFS=$'\t' read -r id group default required prefs selector verify_cmd wsl desktop; do
         if _tool_skip_for_env "$wsl" "$desktop"; then
             continue

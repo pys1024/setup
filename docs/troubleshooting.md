@@ -471,8 +471,10 @@ cat /etc/proxychains4.conf
 - **provider 重复/冲突**：同一工具只应由一个 provider 管理；已存在的外部工具会跳过并
   在报告的 Tools 表显示实际 provider/path；如要用首选 provider 迁移，先手动卸载旧来源
   再重跑（不自动删除用户工具）；首选 provider 安装失败时会继续尝试 `provider_prefs`
-  中的后续 provider（例如公司内网 Homebrew 不可用时 `yazi`/`ya` 自动回退 cargo
-  `yazi-fm`/`yazi-cli`），若仍失败可检查 `brew install`/`cargo install --locked` 日志；
+  中的后续 provider（例如公司内网 Homebrew 不可用时 `yazi`/`ya` 自动回退
+  `cargo install --force yazi-build`），若仍失败可检查 `brew install`/cargo 日志；
+  `yazi-build` 需要 Rust >= 1.95、gcc/make、crates.io 与 GitHub 访问，纯内网不可达时
+  改用预置官方 release 二进制/缓存；
 - **镜像配置未生效**：先确认 `SETUP_MIRROR_*` 是在环境变量或 `~/.config/setup/secrets.env`
   中设置（不要写到会被 `mirrors` 任务重写的 `~/.config/setup/env.sh`）；运行
   `./setup.sh --only mirrors --dry-run` 查看计划，再 `./setup.sh --only mirrors` 应用；

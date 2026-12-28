@@ -16,7 +16,7 @@ tree-sitter-cli	tree-sitter	cli	1	tree-sitter
 jaq	jaq	cli	1	jaq
 procs	procs	cli	1	procs
 just	just	cli	1	just
-yazi-fm	yazi	cli	1	yazi
-yazi-cli	ya	cli	1	yazi CLI (ya pkg)
+yazi-build	yazi	cli	1	yazi (via yazi-build)
+yazi-build	ya	cli	1	yazi CLI (ya pkg)
 cargo-edit	cargo-add	cli	1	cargo-edit
 cargo-watch	cargo-watch	cli	1	cargo-watch

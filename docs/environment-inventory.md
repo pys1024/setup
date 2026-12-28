@@ -116,8 +116,8 @@ WSL 下命令检测会跳过 Windows 挂载路径（`/mnt/<drive>/...`）及
 | `yq` | cli | 1 | 1 | brew | `yq` | `yq` | ok/ok | yq |
 | `rainbarf` | cli | 1 | 1 | brew | `rainbarf` | `rainbarf` | ok/ok | rainbarf |
 | `byobu` | cli | 1 | 1 | brew,apt | `byobu` | `byobu` | ok/ok | byobu |
-| `yazi` | cli | 1 | 1 | brew,cargo | `yazi` | `yazi` | ok/ok | yazi（brew 优先，失败回退 cargo `yazi-fm`） |
-| `ya` | cli | 1 | 1 | brew,cargo | `yazi` | `ya` | ok/ok | yazi CLI `ya`（brew formula `yazi`，cargo `yazi-cli`） |
+| `yazi` | cli | 1 | 1 | brew,cargo | `yazi` | `yazi` | ok/ok | yazi（brew 优先，失败回退 cargo `yazi-build`） |
+| `ya` | cli | 1 | 1 | brew,cargo | `yazi` | `ya` | ok/ok | yazi CLI `ya`（brew formula `yazi`，cargo `yazi-build`） |
 | `ranger` | cli | 1 | 1 | brew,apt | `ranger` | `ranger` | ok/ok | ranger |
 | `fastfetch` | cli | 1 | 1 | brew,apt | `fastfetch` | `fastfetch` | ok/ok | fastfetch |
 | `taplo` | cli | 1 | 1 | brew | `taplo` | `taplo` | ok/ok | taplo |
@@ -220,8 +220,8 @@ Linuxbrew 默认安装到 `/home/linuxbrew/.linuxbrew`（权限不允许时回�
 | `jaq` | `jaq` | cli | 1 | jaq |
 | `procs` | `procs` | cli | 1 | procs |
 | `just` | `just` | cli | 1 | just |
-| `yazi-fm` | `yazi` | cli | 1 | yazi |
-| `yazi-cli` | `ya` | cli | 1 | yazi CLI (ya pkg) |
+| `yazi-build` | `yazi` | cli | 1 | yazi（官方 wrapper，`cargo install --force yazi-build`） |
+| `yazi-build` | `ya` | cli | 1 | yazi CLI `ya`（同一 wrapper 同时安装 yazi/ya） |
 | `cargo-edit` | `cargo-add` | cli | 1 | cargo-edit |
 | `cargo-watch` | `cargo-watch` | cli | 1 | cargo-watch |
 

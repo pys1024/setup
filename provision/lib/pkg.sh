@@ -184,6 +184,27 @@ _cargo_crate_installed() {
     cargo install --list 2>/dev/null | grep -Eq "^${crate} v"
 }
 
+_yazi_build_binaries_exist() {
+    local cargo_root="${CARGO_HOME:-$HOME/.cargo}"
+    [[ -x "$cargo_root/bin/yazi" && -x "$cargo_root/bin/ya" ]]
+}
+
+_cargo_crates_io_replaced() {
+    local cargo_home="${CARGO_HOME:-$HOME/.cargo}" file
+    for file in "$cargo_home/config.toml" "$cargo_home/config"; do
+        [[ -r "$file" ]] || continue
+        if awk '
+            /^[[:space:]]*\[source\.crates-io\]/ { in_section = 1; next }
+            /^[[:space:]]*\[/ { in_section = 0 }
+            in_section && /^[[:space:]]*replace-with[[:space:]]*=/ { found = 1 }
+            END { exit !found }
+        ' "$file"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 _brew_formula_installed() {
     local formula="$1"
     command_exists brew || return 1
@@ -257,9 +278,20 @@ provider_detect() {
     # Existing cargo crate.
     if _cargo_crate_for_binary "$binary"; then
         if _cargo_crate_installed "$CARGO_TOOL_CRATE"; then
-            path="$(setup_command_path "$binary" 2>/dev/null || echo "$HOME/.cargo/bin/$binary")"
-            printf 'cargo\t%s\t%s\n' "$path" "$version"
-            return 0
+            if [[ "$CARGO_TOOL_CRATE" == "yazi-build" ]]; then
+                path="$(setup_command_path "$binary" 2>/dev/null || true)"
+                if [[ -z "$path" && -x "${CARGO_HOME:-$HOME/.cargo}/bin/$binary" ]]; then
+                    path="${CARGO_HOME:-$HOME/.cargo}/bin/$binary"
+                fi
+                if [[ -n "$path" ]]; then
+                    printf 'cargo\t%s\t%s\n' "$path" "$version"
+                    return 0
+                fi
+            else
+                path="$(setup_command_path "$binary" 2>/dev/null || echo "$HOME/.cargo/bin/$binary")"
+                printf 'cargo\t%s\t%s\n' "$path" "$version"
+                return 0
+            fi
         fi
     fi
 
@@ -416,7 +448,11 @@ cargo_install_missing() {
         [[ -n "$crate" ]] || continue
         [[ -n "${seen[$crate]+x}" ]] && continue
         seen["$crate"]=1
-        if ! _cargo_crate_installed "$crate"; then
+        if [[ "$crate" == "yazi-build" ]]; then
+            if ! _yazi_build_binaries_exist; then
+                missing+=("$crate")
+            fi
+        elif ! _cargo_crate_installed "$crate"; then
             missing+=("$crate")
         fi
     done
@@ -426,9 +462,30 @@ cargo_install_missing() {
     fi
     command_exists cargo || return 1
     setup_log_info "Installing Cargo tools: ${missing[*]}"
-    local c
+    local c cargo_root="${CARGO_HOME:-$HOME/.cargo}" rc tmp_home
     for c in "${missing[@]}"; do
-        setup_run_network env GIT_CONFIG_GLOBAL=/dev/null cargo install --locked "$c" || return 1
+        if [[ "$c" == "yazi-build" ]]; then
+            rc=0
+            tmp_home=""
+            if _cargo_crates_io_replaced; then
+                tmp_home="$(mktemp -d "${TMPDIR:-/tmp}/setup-yazi-cargo.XXXXXX")" || return 1
+                setup_run_network env CARGO_HOME="$tmp_home" CARGO_INSTALL_ROOT="$cargo_root" \
+                    GIT_CONFIG_GLOBAL=/dev/null \
+                    cargo install --force yazi-build --root "$cargo_root" || rc=$?
+                rm -rf "$tmp_home"
+            else
+                setup_run_network env CARGO_INSTALL_ROOT="$cargo_root" GIT_CONFIG_GLOBAL=/dev/null \
+                    cargo install --force yazi-build || rc=$?
+            fi
+            [[ "$rc" -eq 0 ]] || return 1
+            export PATH="$cargo_root/bin:$PATH"
+            if [[ ! -x "$cargo_root/bin/yazi" || ! -x "$cargo_root/bin/ya" ]]; then
+                setup_log_error "yazi-build completed without installing yazi/ya into $cargo_root/bin (requires Rust >= 1.95, crates.io and GitHub access)"
+                return 1
+            fi
+        else
+            setup_run_network env GIT_CONFIG_GLOBAL=/dev/null cargo install --locked "$c" || return 1
+        fi
     done
     return 0
 }

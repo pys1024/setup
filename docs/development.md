@@ -115,7 +115,10 @@
 3. 需要 cargo fallback：同步在 `provision/manifests/cargo-tools.tsv` 增加
    `crate、binary、group、required、note`；确认 `pkg.sh` 中 `_cargo_crate_for_binary`
    能映射 binary 到 crate；`provider_prefs` 中靠后的 provider 会在首选不可用或
-   `brew/apt/cargo install` 失败时自动尝试（例如 `brew,cargo` 的 yazi/ya）；
+   `brew/apt/cargo install` 失败时自动尝试（例如 `brew,cargo` 的 yazi/ya）；一个 crate
+   提供多个二进制时可在 `cargo-tools.tsv` 多行映射同一 crate（如 `yazi-build` →
+   `yazi`/`ya`），特殊安装参数（如 `yazi-build` 用 `--force` 而非 `--locked`）需在
+   `pkg.sh` 的 `cargo_install_missing` 中处理；
 4. 如果是系统必需 apt 包：在 `apt-packages.tsv` 增加
    `package、group、required、condition、note`（condition 支持 `desktop`/`wsl`/
    `non-wsl`/`ubuntu>=...` 等，见 `manifest_condition_ok`）；
