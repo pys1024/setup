@@ -470,12 +470,19 @@ cat /etc/proxychains4.conf
   统一由 aptitude 处理；查看 `~/.local/state/setup/backups/`；
 - **provider 重复/冲突**：同一工具只应由一个 provider 管理；已存在的外部工具会跳过并
   在报告的 Tools 表显示实际 provider/path；如要用首选 provider 迁移，先手动卸载旧来源
-  再重跑（不自动删除用户工具）；
+  再重跑（不自动删除用户工具）；首选 provider 安装失败时会继续尝试 `provider_prefs`
+  中的后续 provider（例如公司内网 Homebrew 不可用时 `yazi`/`ya` 自动回退 cargo
+  `yazi-fm`/`yazi-cli`），若仍失败可检查 `brew install`/`cargo install --locked` 日志；
 - **镜像配置未生效**：先确认 `SETUP_MIRROR_*` 是在环境变量或 `~/.config/setup/secrets.env`
   中设置（不要写到会被 `mirrors` 任务重写的 `~/.config/setup/env.sh`）；运行
   `./setup.sh --only mirrors --dry-run` 查看计划，再 `./setup.sh --only mirrors` 应用；
   `env.sh` 生成的 `RUSTUP_DIST_SERVER`/`GOPROXY`/`HOMEBREW_*` 需新开 shell 或
   `source ~/.config/setup/env.sh` 才能在当前 shell 生效；
+- **WSL 误判 Windows 工具已安装（codex/opencode/npm 等）**：WSL PATH 通常包含 Windows
+  挂载目录 `/mnt/<drive>/...`，其中 Windows npm 等可能生成无扩展名 shim；脚本检测命令时
+  已跳过 Windows 挂载路径和 `.exe`/`.cmd`/`.bat`/`.com`/`.ps1`，只认 WSL/Linux 原生
+  可执行文件，因此会重新安装 WSL 版本。可用 `type -a codex opencode` 查看实际命中路径；
+  若 Windows 盘挂载在非常规目录，设置 `SETUP_WSL_WINDOWS_MOUNT_ROOT` 指向挂载根后重跑；
 - **WSL 无 systemd / 无 Windows 字体权限**：对应任务跳过或返回待人工提示，不视为
   失败；按提示手动启动服务/复制字体后重跑。
 

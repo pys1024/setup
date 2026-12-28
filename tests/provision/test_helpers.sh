@@ -294,4 +294,37 @@ assert_eq "" "$SETUP_SUDO_PRIMED" "sudo prime skipped in dry-run"
 SETUP_DRY_RUN=0
 SETUP_SUDO_MOCK_FAIL=0
 
+# WSL: commands found only on Windows mounts are not native Linux tools
+SAVED_PATH="$PATH"
+SAVED_IS_WSL="${IS_WSL:-0}"
+WINROOT="$TEST_TMP/wsl-mnt"
+WINDIR="$WINROOT/c/Users/tester/AppData/Roaming/npm"
+mkdir -p "$WINDIR"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$WINDIR/codex"
+chmod +x "$WINDIR/codex"
+export SETUP_WSL_WINDOWS_MOUNT_ROOT="$WINROOT"
+IS_WSL=1
+PATH="$WINDIR:$TEST_MOCK_BIN:/usr/bin:/bin"
+if command_exists codex; then
+    fail "WSL must ignore Windows-mount codex"
+fi
+[[ -z "$(setup_command_path codex 2>/dev/null || true)" ]] || fail "WSL command_path must ignore Windows-mount codex"
+NATIVEBIN="$TEST_TMP/nativebin"
+mkdir -p "$NATIVEBIN"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$NATIVEBIN/codex"
+chmod +x "$NATIVEBIN/codex"
+PATH="$WINDIR:$NATIVEBIN:$TEST_MOCK_BIN:/usr/bin:/bin"
+command_exists codex || fail "WSL must prefer native codex over Windows-mount codex"
+assert_eq "$NATIVEBIN/codex" "$(setup_command_path codex)" "WSL command_path skips Windows mount"
+mock_cmd fake-win.exe <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+if command_exists fake-win.exe; then
+    fail "WSL must ignore .exe command"
+fi
+PATH="$SAVED_PATH"
+IS_WSL="$SAVED_IS_WSL"
+unset SETUP_WSL_WINDOWS_MOUNT_ROOT
+
 echo "PASS test_helpers"

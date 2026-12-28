@@ -9,7 +9,8 @@ lazygit	cli	1	1	brew	lazygit	lazygit	ok	ok	lazygit
 yq	cli	1	1	brew	yq	yq	ok	ok	yq
 rainbarf	cli	1	1	brew	rainbarf	rainbarf	ok	ok	rainbarf
 byobu	cli	1	1	brew,apt	byobu	byobu	ok	ok	byobu
-yazi	cli	1	1	brew	yazi	yazi	ok	ok	yazi
+yazi	cli	1	1	brew,cargo	yazi	yazi	ok	ok	yazi
+ya	cli	1	1	brew,cargo	yazi	ya	ok	ok	yazi CLI (ya pkg)
 ranger	cli	1	1	brew,apt	ranger	ranger	ok	ok	ranger
 fastfetch	cli	1	1	brew,apt	fastfetch	fastfetch	ok	ok	fastfetch
 taplo	cli	1	1	brew	taplo	taplo	ok	ok	taplo

@@ -226,4 +226,29 @@ for t in lazygit ghostty opencode uv; do
 done
 assert_contains "$tools_out" "providers=" "list-tools shows providers"
 
+# ── WSL Windows PATH tools are not treated as installed ─────────────────
+SAVED_PATH="$PATH"
+WINROOT="$TEST_TMP/agent-win"
+WINDIR="$WINROOT/c/Users/tester/AppData/Roaming/npm"
+mkdir -p "$WINDIR"
+for tool in codex opencode; do
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$WINDIR/$tool"
+    chmod +x "$WINDIR/$tool"
+done
+export SETUP_WSL_WINDOWS_MOUNT_ROOT="$WINROOT"
+PATH="$WINDIR:$TEST_MOCK_BIN:/usr/bin:/bin"
+IS_WSL=1
+for tool in codex opencode; do
+    rc=0
+    set +e
+    pd="$(provider_detect "$tool")"
+    rc=$?
+    set -e
+    assert_status 1 "$rc" "WSL Windows $tool must not be detected"
+    assert_eq "none" "${pd%%$'\t'*}" "WSL Windows $tool provider none"
+    assert_eq "-" "$(printf '%s' "$pd" | cut -f2)" "WSL Windows $tool path none"
+done
+PATH="$SAVED_PATH"
+unset SETUP_WSL_WINDOWS_MOUNT_ROOT
+
 echo "PASS test_agent_optional"

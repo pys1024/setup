@@ -30,7 +30,9 @@
 
 ## 2. Yazi
 
-当前 Yazi 版本：`26.9.1`。配置：`.config/yazi/`。
+当前 Yazi 版本：`26.9.1`。配置：`.config/yazi/`。安装优先 Linuxbrew formula `yazi`
+（同时提供 `yazi` 与 `ya`）；brew 不可用或安装失败时自动回退 cargo：`yazi-fm` 提供
+`yazi`，`yazi-cli` 提供 `ya`。
 
 - `yazi.toml`：mgr/preview/opener/plugin 配置；
   - `opener` 使用新占位符语法：`%s`、`%s1`、`%d1`；

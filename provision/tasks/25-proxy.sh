@@ -399,10 +399,10 @@ _proxy_report_tools() {
         report_add_tool clash-verge "-" "skipped" "-" "windows-host"
     else
         if _proxy_clash_installed; then cstatus="ready"; fi
-        report_add_tool clash-verge "-" "$cstatus" "$(command -v clash-verge 2>/dev/null || echo -)" "deb"
+        report_add_tool clash-verge "-" "$cstatus" "$(setup_command_path clash-verge 2>/dev/null || echo -)" "deb"
     fi
-    pcpath="$(command -v proxychains4 2>/dev/null || command -v proxychains 2>/dev/null || echo -)"
-    ppath="$(command -v privoxy 2>/dev/null || echo -)"
+    pcpath="$(setup_command_path proxychains4 2>/dev/null || setup_command_path proxychains 2>/dev/null || echo -)"
+    ppath="$(setup_command_path privoxy 2>/dev/null || echo -)"
     if [[ "$pcpath" != "-" ]]; then report_add_tool proxychains4 "-" "ready" "$pcpath" "apt"; else report_add_tool proxychains4 "-" "missing" "-" "apt"; fi
     if [[ "$ppath" != "-" ]]; then report_add_tool privoxy "-" "ready" "$ppath" "apt"; else report_add_tool privoxy "-" "missing" "-" "apt"; fi
     if [[ "${PROXY_CLASH_READY:-0}" == "1" ]]; then

@@ -75,6 +75,7 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 | `xz-utils` | system | 1 | - | xz utilities |
 | `file` | system | 1 | - | file utility |
 | `procps` | system | 1 | - | process utilities |
+| `net-tools` | system | 1 | - | netstat for mnet shell function |
 | `locales` | system | 1 | - | locales |
 | `pkg-config` | system | 1 | - | pkg-config |
 | `fontconfig` | system | 1 | - | fontconfig |
@@ -97,7 +98,11 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 
 provider 原则：同一工具只由一个 provider 管理；通用 CLI 优先 Linuxbrew，系统基础/库/服务用
 apt，Node 用 nvm，Rust 用 rustup，Python 系统包用 apt；cargo 仅用于 Rust 子命令或
-brew 不可用时的 fallback。已存在的外部工具若满足检测则不重复安装。
+brew 不可用时的 fallback；首选 provider 安装失败时也会按 `provider_prefs` 顺序尝试后续
+provider（例如 brew 安装失败后回退 cargo）。已存在的外部工具若满足检测则不重复安装。
+WSL 下命令检测会跳过 Windows 挂载路径（`/mnt/<drive>/...`）及
+`.exe`/`.cmd`/`.bat`/`.com`/`.ps1`，因此 Windows 侧安装的 `codex`/`opencode`/`npm` 等不会被
+误报为 WSL 已就绪；自定义 Windows 挂载根可通过 `SETUP_WSL_WINDOWS_MOUNT_ROOT` 指定。
 
 | id | group | default | required | providers | selector | verify | WSL/桌面 | 说明 |
 |---|---|---|---|---|---|---|---|---|
@@ -111,7 +116,8 @@ brew 不可用时的 fallback。已存在的外部工具若满足检测则不重
 | `yq` | cli | 1 | 1 | brew | `yq` | `yq` | ok/ok | yq |
 | `rainbarf` | cli | 1 | 1 | brew | `rainbarf` | `rainbarf` | ok/ok | rainbarf |
 | `byobu` | cli | 1 | 1 | brew,apt | `byobu` | `byobu` | ok/ok | byobu |
-| `yazi` | cli | 1 | 1 | brew | `yazi` | `yazi` | ok/ok | yazi |
+| `yazi` | cli | 1 | 1 | brew,cargo | `yazi` | `yazi` | ok/ok | yazi（brew 优先，失败回退 cargo `yazi-fm`） |
+| `ya` | cli | 1 | 1 | brew,cargo | `yazi` | `ya` | ok/ok | yazi CLI `ya`（brew formula `yazi`，cargo `yazi-cli`） |
 | `ranger` | cli | 1 | 1 | brew,apt | `ranger` | `ranger` | ok/ok | ranger |
 | `fastfetch` | cli | 1 | 1 | brew,apt | `fastfetch` | `fastfetch` | ok/ok | fastfetch |
 | `taplo` | cli | 1 | 1 | brew | `taplo` | `taplo` | ok/ok | taplo |
@@ -171,7 +177,7 @@ Linuxbrew 默认安装到 `/home/linuxbrew/.linuxbrew`（权限不允许时回�
 | `yq` | cli | 1 | `yq` | yq |
 | `rainbarf` | cli | 1 | `rainbarf` | rainbarf |
 | `byobu` | cli | 1 | `byobu` | byobu |
-| `yazi` | cli | 1 | `yazi` | yazi |
+| `yazi` | cli | 1 | `yazi` | yazi（formula 同时提供 `ya`） |
 | `ranger` | cli | 1 | `ranger` | ranger |
 | `fastfetch` | cli | 1 | `fastfetch` | fastfetch |
 | `taplo` | cli | 1 | `taplo` | taplo |
@@ -214,6 +220,8 @@ Linuxbrew 默认安装到 `/home/linuxbrew/.linuxbrew`（权限不允许时回�
 | `jaq` | `jaq` | cli | 1 | jaq |
 | `procs` | `procs` | cli | 1 | procs |
 | `just` | `just` | cli | 1 | just |
+| `yazi-fm` | `yazi` | cli | 1 | yazi |
+| `yazi-cli` | `ya` | cli | 1 | yazi CLI (ya pkg) |
 | `cargo-edit` | `cargo-add` | cli | 1 | cargo-edit |
 | `cargo-watch` | `cargo-watch` | cli | 1 | cargo-watch |
 

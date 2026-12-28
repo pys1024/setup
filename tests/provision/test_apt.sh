@@ -93,11 +93,13 @@ export SETUP_APT_MANIFEST="$REAL_MANIFEST"
 OS_ID=ubuntu
 OS_VERSION_ID=18.04
 missing_1804="$(manifest_apt_missing)"
+assert_contains "$missing_1804" "net-tools" "18.04 includes net-tools"
 assert_contains "$missing_1804" "libncurses5-dev" "18.04 uses libncurses5-dev"
 [[ "$missing_1804" != *"libncurses-dev"$'\n'* && "$missing_1804" != *"libncurses-dev "* ]] || fail "18.04 must not require libncurses-dev"
 [[ "$missing_1804" != *"wl-clipboard"* ]] || fail "18.04 must not require wl-clipboard"
 OS_VERSION_ID=20.04
 missing_2004="$(manifest_apt_missing)"
+assert_contains "$missing_2004" "net-tools" "20.04 includes net-tools"
 assert_contains "$missing_2004" "libncurses-dev" "20.04 uses libncurses-dev"
 assert_contains "$missing_2004" "wl-clipboard" "20.04 uses wl-clipboard"
 [[ "$missing_2004" != *"libncurses5-dev"* ]] || fail "20.04 must not require libncurses5-dev"

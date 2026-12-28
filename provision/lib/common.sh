@@ -418,8 +418,61 @@ setup_log_debug() {
     _setup_log_raw DEBUG "$msg"
 }
 
+setup_is_wsl_context() {
+    [[ "${IS_WSL:-0}" == "1" || -n "${WSL_DISTRO_NAME:-}" || -n "${WSL_INTEROP:-}" ]]
+}
+
+setup_path_is_wsl_windows() {
+    local path="$1" root rel drive
+    if ! setup_is_wsl_context; then
+        return 1
+    fi
+    case "${path,,}" in
+        *.exe|*.cmd|*.bat|*.com|*.ps1) return 0 ;;
+    esac
+    root="${SETUP_WSL_WINDOWS_MOUNT_ROOT:-/mnt}"
+    root="${root%/}"
+    [[ "$path" == "$root"/* ]] || return 1
+    rel="${path#"$root"/}"
+    drive="${rel%%/*}"
+    [[ "$drive" =~ ^[A-Za-z]$ ]]
+}
+
+setup_command_path() {
+    local name="$1" candidate dir
+    local -a dirs=()
+    [[ -n "$name" ]] || return 1
+    if [[ "$name" == */* ]]; then
+        candidate="$name"
+        if [[ -x "$candidate" && ! -d "$candidate" ]] && ! setup_path_is_wsl_windows "$candidate"; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+        return 1
+    fi
+    IFS=':' read -ra dirs <<< "${PATH:-}"
+    for dir in "${dirs[@]}"; do
+        [[ -n "$dir" ]] || continue
+        candidate="${dir%/}/$name"
+        if [[ -x "$candidate" && ! -d "$candidate" ]] && ! setup_path_is_wsl_windows "$candidate"; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 command_exists() {
-    command -v "$1" >/dev/null 2>&1
+    local name="$1" type_out
+    if ! setup_is_wsl_context; then
+        command -v "$name" >/dev/null 2>&1
+        return
+    fi
+    type_out="$(type -t -- "$name" 2>/dev/null || true)"
+    case "$type_out" in
+        function|builtin|alias) return 0 ;;
+    esac
+    setup_command_path "$name" >/dev/null 2>&1
 }
 
 setup_sudo_keepalive_stop() {

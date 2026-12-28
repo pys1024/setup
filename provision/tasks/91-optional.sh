@@ -68,7 +68,7 @@ task_agent_cli_check() {
             continue
         fi
         if command_exists "$verify_cmd"; then
-            report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd")" "npm"
+            report_add_tool "$id" "-" "ready" "$(setup_command_path "$verify_cmd" 2>/dev/null || echo "-")" "npm"
         else
             report_add_tool "$id" "-" "missing" "-" "npm"
             missing+=("$id")
@@ -91,13 +91,13 @@ task_agent_cli_apply() {
             continue
         fi
         if command_exists "$verify_cmd"; then
-            report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd")" "npm"
+            report_add_tool "$id" "-" "ready" "$(setup_command_path "$verify_cmd" 2>/dev/null || echo "-")" "npm"
             continue
         fi
         if command_exists npm; then
             setup_log_info "Installing optional agent CLI: $id ($selector)..."
             if setup_run_network npm install -g "$selector" >/dev/null 2>&1; then
-                report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd" 2>/dev/null || echo "-")" "npm"
+                report_add_tool "$id" "-" "ready" "$(setup_command_path "$verify_cmd" 2>/dev/null || echo "-")" "npm"
             else
                 report_add_tool "$id" "-" "failed" "-" "npm"
                 failed+=("$id")
@@ -121,7 +121,7 @@ task_python_extras_check() {
     local -a missing=()
     while IFS=$'\t' read -r id group default required prefs selector verify_cmd wsl desktop note; do
         if command_exists "$verify_cmd"; then
-            report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd")" "python-extras"
+            report_add_tool "$id" "-" "ready" "$(setup_command_path "$verify_cmd" 2>/dev/null || echo "-")" "python-extras"
         else
             report_add_tool "$id" "-" "missing" "-" "python-extras"
             missing+=("$id")
@@ -186,7 +186,7 @@ task_python_extras_apply() {
 
     while IFS=$'\t' read -r id group default required prefs selector verify_cmd wsl desktop note; do
         if command_exists "$verify_cmd"; then
-            report_add_tool "$id" "-" "ready" "$(command -v "$verify_cmd")" "python-extras"
+            report_add_tool "$id" "-" "ready" "$(setup_command_path "$verify_cmd" 2>/dev/null || echo "-")" "python-extras"
         else
             report_add_tool "$id" "-" "missing" "-" "python-extras"
         fi

@@ -22,7 +22,7 @@ _go_binary_path() {
         done
     fi
     if command_exists go; then
-        command -v go
+        setup_command_path go
         return 0
     fi
     return 1

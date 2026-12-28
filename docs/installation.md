@@ -95,19 +95,25 @@ systemd 服务等）统一经 `run_root` 执行。正常交互运行时 `setup.s
 ### 2.3 provider 分工（避免 apt/brew 重复冲突）
 
 - **apt（系统基础/库/服务）**：编译依赖、aptitude、proxychains4、privoxy、
-  libnotify-bin、xclip/wl-clipboard、fontconfig、OpenJDK、系统 Python/pip/venv/dev；
+  libnotify-bin、xclip/wl-clipboard、fontconfig、net-tools（`mnet` 需要的 `netstat`）、
+  OpenJDK、系统 Python/pip/venv/dev；
   安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身时用 apt-get）；更新模式
   默认 `aptitude update` + `aptitude -y safe-upgrade`；
 - **Linuxbrew（通用 CLI 首选）**：`tmux`、`vim`/`neovim`、`jq`、`fzf`、`lazygit`、
-  `yq`、`rainbarf`、`byobu`、`yazi`、`ranger`、`fastfetch`、`taplo`、Rust CLI 有 brew
-  formula 的工具以及 `go` 等；Linuxbrew 默认安装 `/home/linuxbrew/.linuxbrew`
-  （权限不允许回退 `~/.linuxbrew`）；
+  `yq`、`rainbarf`、`byobu`、`yazi`/`ya`、`ranger`、`fastfetch`、`taplo`、Rust CLI 有
+  brew formula 的工具以及 `go` 等；Linuxbrew 默认安装 `/home/linuxbrew/.linuxbrew`
+  （权限不允许回退 `~/.linuxbrew`）；首选 provider 不可用或安装失败时，`brew,cargo`
+  工具会按顺序回退 cargo（例如 `yazi` 安装 `yazi-fm`，`ya` 安装 `yazi-cli`）；
 - **nvm**：Node.js/npm（默认 Node LTS；Ubuntu 18.04 因 glibc 2.27 默认 Node 16，
   可用 `SETUP_NODE_VERSION` 覆盖；节点下载/registry 使用 npmmirror；不使用 apt/brew node）；
 - **rustup**：Rust（rsproxy；不使用 apt/brew rust）；Rust 子命令/无 brew fallback 才用 cargo；
 - **release/.deb**：Clash Verge Rev（仅 Ubuntu 桌面）、Ghostty（仅 Ubuntu 桌面）；
 - 同一工具只由一个 provider 管理；已有外部工具满足检测则跳过并报告实际 provider/path，
-  不删除旧工具；低版本时通过 `env.sh` PATH 前置受管新版本。
+  不删除旧工具；低版本时通过 `env.sh` PATH 前置受管新版本；
+- **WSL 原生工具检测**：WSL 下检测命令时忽略 Windows 挂载路径（默认 `/mnt/<drive>/...`）
+  以及 `.exe`/`.cmd`/`.bat`/`.com`/`.ps1`，避免把 Windows 安装的 `codex`/`opencode`/
+  `npm` 等误判为 WSL 已安装；会继续使用 WSL/Linux provider 安装原生版本。自定义
+  WSL automount root 时可设 `SETUP_WSL_WINDOWS_MOUNT_ROOT`。
 
 ### 2.4 镜像与代理
 
@@ -563,6 +569,8 @@ git pull
 - Ubuntu 18.04 的 `wl-clipboard` 不可用、OpenJDK/Node 版本受系统 glibc 限制（见 §1）；
   优先建议使用 Ubuntu 20.04+ 获取现代 Node/Rust 工具链；
 - WSL 不安装 Linux 版 Clash Verge 和 Ghostty（Clash 在 Windows 宿主，Ghostty 仅桌面）；
+- WSL 下仅存在于 Windows 挂载路径/Windows 扩展名的命令不计入 Linux 工具检测，会按 provider
+  重新安装 WSL 原生版本；如 `/mnt` 不是 Windows 盘挂载根，设置 `SETUP_WSL_WINDOWS_MOUNT_ROOT`；
 - WSL 无 systemd 时 agent-tracker service/privoxy 服务需手动启动；
 - 需要 GUI（Clash Verge 订阅导入/激活）或手动放置 deb 的步骤会等待用户操作后重跑；
 - 非交互环境缺少 secrets 时相关任务为 `NEEDS_USER_ACTION`；

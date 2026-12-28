@@ -32,12 +32,13 @@
 | 函数 | 作用/用法 |
 |---|---|
 | `mproxy` / `munproxy` | 设置/清除代理环境变量（`http_proxy`/`https_proxy`/`no_proxy` 等，默认 `127.0.0.1:8118`） |
+| `msudo <command> [args...]` | 以 root 执行当前 shell 的命令/函数/别名；保存当前 shell 的 alias/function 定义并在 root bash 中恢复，保留 `PATH`/`HOME`/`PWD` 与常用代理环境变量。示例：`msudo mnet 8080`、`msudo rgi pattern`；会以 root 运行当前用户定义与 `PATH` 中的工具，仅用于可信命令 |
 | `cd` → `cd_func` | 带 10 条目录栈的 `cd`；`cd --` 列出历史，`cd -N` 跳到目录栈第 N 项 |
 | `ec` | 后台 `emacsclient` |
 | `bc5` | 后台 `bcompare` |
 | `mtime <cmd> [args...]` | 运行命令，打印成功/失败、命令行、起止时间、耗时，并通过 `notify-send` 发送通知；返回原退出码 |
 | `psg <pattern>` | 类似 `pgrep` 的进程查找；匹配唯一进程时额外打印 `pstree -aps` |
-| `mnet <pattern\|port>` | 用 `netstat -tunap` 搜索 socket；匹配唯一监听进程时打印进程信息 |
+| `mnet <pattern\|port>` | 用 `netstat -tunap` 搜索 socket；匹配唯一监听进程时打印进程信息；`netstat` 由 apt 包 `net-tools` 提供 |
 | `psk [-a] [-f] [-0..-9] <pattern>` | 按 pattern 查找进程并递归杀掉进程树；`-a` 处理全部匹配，`-f` 强制，`-N` 指定信号；`PSK_KILL_TIMEOUT` 默认 5 秒；信号 0 只探测存活 |
 | `adbs [serial\|index\|-c]` | 列出/选择 Android 设备并导出 `ANDROID_SERIAL`；`-c`/`clear` 取消 |
 | `menv <regex>` | 按名字/值正则搜索 shell 变量（普通/环境/只读/数组）和函数，分组打印 |
@@ -45,6 +46,12 @@
 
 内部辅助：`_ps_tree_pids`、`_ps_match_lines`、`_ps_pid_alive`、`_psk_kill`、
 `_menv_print_vars` 等。
+
+`msudo` 使用 `alias -p` 与 `declare -f` 快照当前 shell 的定义（包括 `~/.bash_func`/
+`~/.bash_alias` 已加载内容及当前会话临时定义的别名/函数），通过 `sudo env ... bash`
+在 root shell 中恢复后执行；不读取 root 的 `~/.bashrc`。修改 `.bash_func`/`.bash_alias`
+后需重新 `source` 或新开 shell 才能被快照包含。注意 `msudo` 会把当前用户的 `PATH` 和函数
+定义带入 root 环境，请只用于可信命令。
 
 ## 3. Bash 别名（`.bash_alias`）
 

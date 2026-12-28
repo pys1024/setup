@@ -19,6 +19,7 @@ export BREW_OUTDATED="$TEST_TMP/brew-outdated"
 export SETUP_BREW_PREFIX="$TEST_TMP/brew-prefix"
 export MOCK_BREW_MISSING=0
 export MOCK_BREW_UNAVAILABLE=0
+export MOCK_BREW_INSTALL_FAIL=0
 : > "$APT_LOG"; : > "$BREW_LOG"; : > "$CARGO_LOG"; : > "$CURL_LOG"
 : > "$APT_INSTALLED"; : > "$BREW_INSTALLED"; : > "$CARGO_INSTALLED"; : > "$BREW_OUTDATED"
 
@@ -61,6 +62,9 @@ case "${1:-}" in
         exit 0
         ;;
     install)
+        if [[ "${MOCK_BREW_INSTALL_FAIL:-0}" == "1" ]]; then
+            exit 1
+        fi
         shift
         for f in "$@"; do echo "$f" >> "$BREW_INSTALLED"; done
         exit 0
@@ -113,7 +117,7 @@ export CURL_ENV_LOG="$TEST_TMP/curl-env.log"
 
 command_exists() {
     # Hide host-installed user tools so provider tests only see mocks/state files.
-    if [[ "$1" == "bat" || "$1" == "rg" || "$1" == "delta" ]]; then
+    if [[ "$1" == "bat" || "$1" == "rg" || "$1" == "delta" || "$1" == "yazi" || "$1" == "ya" ]]; then
         return 1
     fi
     if [[ "$1" == "brew" ]]; then
@@ -267,6 +271,36 @@ pd="$(provider_detect bat)" || fail "provider detect bat after cargo install"
 assert_eq "cargo" "${pd%%$'\t'*}" "bat provider cargo after install"
 MOCK_BREW_UNAVAILABLE=0
 
+# 4b) brew install failure -> cargo fallback for yazi/yazi-cli
+reset_state
+cat > "$TOOLS_MANIFEST" <<'EOF'
+jq	cli	1	1	brew,apt	jq	jq	ok	ok	jq
+yazi	cli	1	1	brew,cargo	yazi	yazi	ok	ok	yazi
+ya	cli	1	1	brew,cargo	yazi	ya	ok	ok	ya
+EOF
+cat > "$BREW_MANIFEST" <<'EOF'
+jq	cli	1	jq	jq
+yazi	cli	1	yazi	yazi
+EOF
+cat > "$CARGO_MANIFEST" <<'EOF'
+yazi-fm	yazi	cli	1	yazi
+yazi-cli	ya	cli	1	yazi-cli
+EOF
+echo jq > "$APT_INSTALLED"
+MOCK_BREW_INSTALL_FAIL=1
+task_cli_apply || fail "brew install failure cargo fallback failed"
+brew_log="$(cat "$BREW_LOG")"
+assert_contains "$brew_log" "brew install yazi" "brew attempted before cargo fallback"
+cargo_log="$(cat "$CARGO_LOG")"
+assert_contains "$cargo_log" "cargo install --locked yazi-fm" "cargo fallback installs yazi-fm"
+assert_contains "$cargo_log" "cargo install --locked yazi-cli" "cargo fallback installs yazi-cli"
+pd="$(provider_detect yazi)" || fail "provider detect yazi after cargo fallback"
+assert_eq "cargo" "${pd%%$'\t'*}" "yazi provider cargo after brew failure"
+pd="$(provider_detect ya)" || fail "provider detect ya after cargo fallback"
+assert_eq "cargo" "${pd%%$'\t'*}" "ya provider cargo after brew failure"
+MOCK_BREW_INSTALL_FAIL=0
+write_manifests
+
 # 5) update mode brew task upgrades managed outdated only
 reset_state
 echo jq > "$APT_INSTALLED"
@@ -308,5 +342,16 @@ for expected in brew cli dotfiles mirrors rust shell system; do
     assert_contains "$ids" "$expected" "cli deps include $expected"
 done
 assert_eq "OK" "${REPORT_STATUSES[${#REPORT_STATUSES[@]}-1]}" "cli status OK"
+
+# Real manifests: yazi prefers brew but supports cargo fallback for yazi and ya
+unset SETUP_TOOLS_MANIFEST SETUP_BREW_PACKAGES_MANIFEST SETUP_CARGO_TOOLS_MANIFEST
+_tool_load yazi || fail "real manifest yazi missing"
+assert_eq "brew,cargo" "$TOOL_PROVIDER_PREFS" "real yazi providers"
+_tool_load ya || fail "real manifest ya missing"
+assert_eq "brew,cargo" "$TOOL_PROVIDER_PREFS" "real ya providers"
+_cargo_crate_for_binary yazi || fail "real cargo yazi mapping missing"
+assert_eq "yazi-fm" "$CARGO_TOOL_CRATE" "real cargo yazi crate"
+_cargo_crate_for_binary ya || fail "real cargo ya mapping missing"
+assert_eq "yazi-cli" "$CARGO_TOOL_CRATE" "real cargo ya crate"
 
 echo "PASS test_brew_tools"

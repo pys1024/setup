@@ -107,12 +107,15 @@
 1. 在 `provision/manifests/tools.tsv` 增加行：
    `id、group、default、required、provider_prefs、selector、verify_cmd、wsl、desktop、note`；
    - `selector` 是 brew formula / apt 包名 / cargo selector；
-   - `verify_cmd` 是实际检测的二进制/命令（如 `ripgrep` 的 `rg`）。
+   - `verify_cmd` 是实际检测的二进制/命令（如 `ripgrep` 的 `rg`）；工具探测统一使用
+     `command_exists`/`setup_command_path`（不要裸用 `command -v`），WSL 下会自动忽略
+     Windows 挂载路径与 `.exe`/`.cmd`/`.bat`/`.com`/`.ps1`。
 2. 需要 brew 安装/升级管理：同步在 `provision/manifests/brew-packages.tsv` 增加
    `formula、group、required、binary、note`；
 3. 需要 cargo fallback：同步在 `provision/manifests/cargo-tools.tsv` 增加
    `crate、binary、group、required、note`；确认 `pkg.sh` 中 `_cargo_crate_for_binary`
-   能映射 binary 到 crate；
+   能映射 binary 到 crate；`provider_prefs` 中靠后的 provider 会在首选不可用或
+   `brew/apt/cargo install` 失败时自动尝试（例如 `brew,cargo` 的 yazi/ya）；
 4. 如果是系统必需 apt 包：在 `apt-packages.tsv` 增加
    `package、group、required、condition、note`（condition 支持 `desktop`/`wsl`/
    `non-wsl`/`ubuntu>=...` 等，见 `manifest_condition_ok`）；

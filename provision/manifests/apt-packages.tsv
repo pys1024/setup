@@ -23,6 +23,7 @@ tar	system	1	-	tar
 xz-utils	system	1	-	xz utilities
 file	system	1	-	file utility
 procps	system	1	-	process utilities
+net-tools	system	1	-	netstat for mnet shell function
 locales	system	1	-	locales
 pkg-config	system	1	-	pkg-config
 fontconfig	system	1	-	fontconfig

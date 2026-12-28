@@ -67,7 +67,7 @@ _node_export_path() {
         fi
     done
     if command_exists node; then
-        export PATH="$(dirname "$(command -v node)"):$PATH"
+        export PATH="$(dirname "$(setup_command_path node)"):$PATH"
         return 0
     fi
     return 1

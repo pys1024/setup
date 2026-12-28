@@ -247,7 +247,9 @@ GUI 导入/手动安装某 deb）；对应任务暂不执行，依赖它的任�
   安装受管的新版本到用户目录或 Linuxbrew 前缀，并通过 `~/.config/setup/env.sh`
   把受管目录放到 PATH 前面（使新版本生效），报告中记录被遮蔽的旧路径；不卸载旧包；
 - 每个工具在 `tools.tsv` 中只有一个**规范 provider**，支持有序 fallback
-  （如 `brew>apt`、`brew>cargo`、`apt`、`nvm`、`rustup`、`tarball`）：
+  （如 `brew>apt`、`brew>cargo`、`apt`、`nvm`、`rustup`、`tarball`）；首选 provider
+  不可用或安装失败（如公司内网无 Homebrew 镜像、旧版 Ubuntu brew 失败）时继续尝试后续
+  provider（如 `yazi`/`ya` 回退 cargo `yazi-fm`/`yazi-cli`）：
   - 安装前检测已存在的 provider/包（`dpkg-query`、`brew list`、`cargo install --list`、
     可执行路径）；已存在且满足要求时不重复安装到第二个 provider；
   - 不因重复安装导致 apt 与 brew 同时拥有同名命令/冲突；报告显示实际生效路径；
@@ -484,7 +486,7 @@ Rust 子命令工具。
 |---|---|---|
 | **apt（系统基础/必需库/系统服务）** | brew 依赖、内核/编译库、系统服务、apt 自身与代理/剪贴板/通知等与系统集成紧密的包、OpenJDK、系统 Python | `build-essential`、`git`、`curl`、`wget`、`ca-certificates`、`gnupg`、`lsb-release`、`software-properties-common`、`unzip`、`zip`、`tar`、`xz-utils`、`file`、`procps`、`locales`、`pkg-config`、`libssl-dev`、`zlib1g-dev`、`libffi-dev`、`libreadline-dev`、`libsqlite3-dev`、`libbz2-dev`、`liblzma-dev`、`tk-dev`、`libncurses-dev`、`fontconfig`、`aptitude`、`proxychains4`、`privoxy`、`libnotify-bin`、`xclip`、`wl-clipboard`、`openjdk-<auto>-jdk`、`python3`、`python3-pip`、`python3-venv`、`python3-dev` |
 | **Linuxbrew（通用 CLI 首选）** | 有 brew formula 的 CLI/用户工具与 Go 工具链，避免与 apt 重复 | `tmux`、`vim`、`neovim`、`jq`、`yq`、`fzf`、`lazygit`、`ripgrep`、`fd`、`bat`、`eza`、`dust`、`bottom`、`git-delta`、`watchexec`、`hyperfine`、`starship`、`tealdeer`、`hexyl`、`zoxide`、`tree-sitter-cli`、`jaq`、`procs`、`just`、`htop`、`byobu`、`rainbarf`、`taplo`、`yazi`、`ranger`、`fastfetch`、`go` |
-| **cargo（Rust 子命令/无 brew 时 fallback）** | Rust 生态工具与 cargo 子命令；若 brew 有 formula 则 `tools.tsv` 优先 brew，cargo 仅作 fallback/无 brew 环境 | `cargo-edit`、`cargo-watch`；其余原 cargo 工具（bat/eza/ripgrep/fd-find/du-dust/bottom/git-delta/watchexec-cli/hyperfine/starship/tealdeer/hexyl/zoxide/tree-sitter-cli/jaq/procs/just）按 manifest 优先 `brew`，brew 不可用时 fallback `cargo` |
+| **cargo（Rust 子命令/无 brew 时 fallback）** | Rust 生态工具与 cargo 子命令；若 brew 有 formula 则 `tools.tsv` 优先 brew，cargo 仅作 fallback/无 brew 环境 | `cargo-edit`、`cargo-watch`；其余原 cargo 工具（bat/eza/ripgrep/fd-find/du-dust/bottom/git-delta/watchexec-cli/hyperfine/starship/tealdeer/hexyl/zoxide/tree-sitter-cli/jaq/procs/just/yazi-fm/yazi-cli）按 manifest 优先 `brew`，brew 不可用或安装失败时 fallback `cargo` |
 | **nvm** | Node.js 与 npm（不使用 apt/brew 的 node，避免版本/路径冲突） | `nvm`、`node`（LTS）、`npm`、corepack |
 | **rustup** | Rust 官方工具链（不使用 apt/brew 的 rust，避免冲突） | `rustup`、`rustc`、`cargo` |
 | **pip / 可选 brew** | Python 包；系统 Python 用 apt；`uv`/`ipython`/`pudb` 列 optional `python-extras`（`uv` 可用 brew 或官方安装） | `python3`/`pip`（apt），可选 `uv`/`ipython`/`pudb` |
@@ -724,7 +726,7 @@ Rust 子命令工具。
 |---|---|---|---|
 | Node.js | `nvm`、`node`（LTS）、`npm`、corepack（随 node） | nvm 安装脚本/git + 镜像 node 下载 | npm `npmmirror`；node `npmmirror` mirror |
 | Rust | `rustup`、`rustc`、`cargo` | rsproxy rustup-init | crates `rsproxy-sparse`；rustup rsproxy |
-| Rust CLI | `bat`、`eza`、`ripgrep`、`fd-find`、`du-dust`、`bottom`、`git-delta`、`watchexec-cli`、`hyperfine`、`starship`、`tealdeer`、`hexyl`、`zoxide`、`tree-sitter-cli`、`jaq`、`procs`、`just`、`cargo-edit`、`cargo-watch` | 优先 Linuxbrew（formula 存在项），brew 不可用/子命令工具 fallback cargo install | crates rsproxy（cargo fallback 时） |
+| Rust CLI | `bat`、`eza`、`ripgrep`、`fd-find`、`du-dust`、`bottom`、`git-delta`、`watchexec-cli`、`hyperfine`、`starship`、`tealdeer`、`hexyl`、`zoxide`、`tree-sitter-cli`、`jaq`、`procs`、`just`、`yazi-fm`/`yazi-cli`、`cargo-edit`、`cargo-watch` | 优先 Linuxbrew（formula 存在项），brew 不可用或安装失败/子命令工具 fallback cargo install | crates rsproxy（cargo fallback 时） |
 | Go | `go`（满足 agent-tracker `go 1.25.1`）、`gofmt` | Linuxbrew `brew install go`（回退 tarball） | `GOPROXY=https://goproxy.cn,direct` |
 | Java | OpenJDK JDK（自动 21/17 可用版本，可配置） | apt | apt 镜像 |
 | Python | `python3`、`pip3`、`venv`、`python3-dev` | apt | pip 清华源 |

@@ -237,9 +237,9 @@ provider_detect() {
         local apt_binary
         apt_binary="$(_tool_apt_binary "$tool" "$binary")"
         if command_exists "$apt_binary"; then
-            path="$(command -v "$apt_binary")"
+            path="$(setup_command_path "$apt_binary")"
         elif command_exists "$binary"; then
-            path="$(command -v "$binary")"
+            path="$(setup_command_path "$binary")"
         else
             path="/usr/bin/$apt_binary"
         fi
@@ -249,7 +249,7 @@ provider_detect() {
 
     # Existing brew formula.
     if _brew_formula_installed "$selector"; then
-        path="$(command -v "$binary" 2>/dev/null || echo "/home/linuxbrew/.linuxbrew/bin/$binary")"
+        path="$(setup_command_path "$binary" 2>/dev/null || echo "/home/linuxbrew/.linuxbrew/bin/$binary")"
         printf 'brew\t%s\t%s\n' "$path" "$version"
         return 0
     fi
@@ -257,7 +257,7 @@ provider_detect() {
     # Existing cargo crate.
     if _cargo_crate_for_binary "$binary"; then
         if _cargo_crate_installed "$CARGO_TOOL_CRATE"; then
-            path="$(command -v "$binary" 2>/dev/null || echo "$HOME/.cargo/bin/$binary")"
+            path="$(setup_command_path "$binary" 2>/dev/null || echo "$HOME/.cargo/bin/$binary")"
             printf 'cargo\t%s\t%s\n' "$path" "$version"
             return 0
         fi
@@ -265,7 +265,7 @@ provider_detect() {
 
     # External/manual binary.
     if command_exists "$binary"; then
-        path="$(command -v "$binary")"
+        path="$(setup_command_path "$binary")"
         printf 'none\t%s\t%s\n' "$path" "$version"
         return 0
     fi
@@ -302,7 +302,7 @@ _brew_mirror_env_vars() {
 
 brew_ensure_installed() {
     if command_exists brew; then
-        BREW_BIN="$(command -v brew)"
+        BREW_BIN="$(setup_command_path brew)"
         export PATH="$(dirname "$BREW_BIN"):$PATH"
         return 0
     fi
@@ -345,7 +345,7 @@ brew_ensure_installed() {
         BREW_BIN="$prefix/bin/brew"
         return 0
     elif command_exists brew; then
-        BREW_BIN="$(command -v brew)"
+        BREW_BIN="$(setup_command_path brew)"
         return 0
     fi
     return 1

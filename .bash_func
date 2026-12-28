@@ -23,6 +23,55 @@ munproxy ()
     unset NO_PROXY
 }
 
+msudo () {
+    if [ "$#" -eq 0 ]; then
+        echo "Usage: msudo <command> [args...]" >&2
+        return 1
+    fi
+
+    local command_line def_file rc env_name
+    local -a env_args
+    printf -v command_line '%q ' "$@"
+    command_line="${command_line% }"
+
+    env_args=(
+        "HOME=$HOME"
+        "PATH=$PATH"
+        "TERM=${TERM:-dumb}"
+        "LANG=${LANG:-C.UTF-8}"
+        "MSUDO_PWD=$PWD"
+    )
+    for env_name in LC_ALL http_proxy https_proxy all_proxy no_proxy \
+        HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+        if [ -n "${!env_name:-}" ]; then
+            env_args+=("$env_name=${!env_name}")
+        fi
+    done
+
+    def_file="$(mktemp "${TMPDIR:-/tmp}/msudo-defs.XXXXXX")" || return 1
+    if ! {
+        alias -p
+        declare -f
+    } > "$def_file"; then
+        rm -f "$def_file"
+        return 1
+    fi
+
+    if command sudo env "${env_args[@]}" bash --noprofile --norc -c '
+        shopt -s extglob
+        source "$1" || true
+        shopt -s expand_aliases
+        builtin cd "$MSUDO_PWD" || exit 1
+        eval "$2"
+    ' msudo "$def_file" "$command_line"; then
+        rc=0
+    else
+        rc=$?
+    fi
+    rm -f "$def_file"
+    return "$rc"
+}
+
 # This function defines a 'cd' replacement function capable of keeping,
 # displaying and accessing history of visited directories, up to 10 entries.
 # To use it, uncomment it, source this file and try 'cd --'.
