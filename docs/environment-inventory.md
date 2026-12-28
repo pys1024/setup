@@ -335,13 +335,16 @@ proxychains4 / proxychains ─→ 127.0.0.1:7897 ─────────┼�
 | `http_proxy` / `https_proxy` / `all_proxy`（含大写） | 环境变量 | 标准代理变量；仅在未设置 `SETUP_PROXY_URL` 时使用；保留各自值和 `no_proxy` |
 | `no_proxy` / `NO_PROXY` | 环境变量 | 不走代理的主机列表，默认 `localhost,127.0.0.1,::1` |
 | `SETUP_USE_PROXY=1` | 环境变量 | 强制使用本机 privoxy `127.0.0.1:8118`（即使未监听也会尝试） |
+| `SETUP_USE_PROXY=0` | 环境变量 | 关闭本机 `127.0.0.1:8118` 自动探测；显式 `SETUP_PROXY_URL`/标准代理仍生效 |
 | `SETUP_NETWORK_RETRY_DIRECT` | 环境变量 | 代理失败后是否再试直连，默认 `1`；`0` 关闭 |
 | `SETUP_NETWORK_CONNECT_TIMEOUT` / `SETUP_NETWORK_MAX_TIME` | 环境变量 | curl 拉取超时秒数，默认 `8` / `60` |
 | `SETUP_NETWORK_PROBE_CONNECT_TIMEOUT` / `SETUP_NETWORK_PROBE_MAX_TIME` | 环境变量 | 镜像探测超时秒数，默认 `5` / `15` |
 | `SETUP_NETWORK_DOWNLOAD_CONNECT_TIMEOUT` / `SETUP_NETWORK_DOWNLOAD_MAX_TIME` | 环境变量 | 下载超时秒数，默认 `10` / `300` |
 
 公司已有 HTTP(S) Proxy 时可设置 `SETUP_PROXY_URL` 并加 `--skip proxy`，跳过 Clash
-Verge/proxychains4/privoxy 本地代理链配置。
+Verge/proxychains4/privoxy 本地代理链配置。若本机 8118 被其他程序占用或返回 502，
+可设 `SETUP_USE_PROXY=0` 禁用自动使用 8118；启动日志中的 `Network: ... source=local`
+可确认是否命中了本机代理。
 
 ## 5. 私有数据与人工步骤
 

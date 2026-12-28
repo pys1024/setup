@@ -785,8 +785,9 @@ port_tcp_open() {
 }
 
 # Fetch a URL body. Tries ready local proxy chain first when available (or when
-# SETUP_USE_PROXY=1), then direct with proxy variables cleared so a dead 8118
-# proxy or inherited proxy environment cannot hang/fail setup.
+# SETUP_USE_PROXY=1; SETUP_USE_PROXY=0 disables local auto-detection), then direct
+# with proxy variables cleared so a dead 8118 proxy or inherited proxy environment
+# cannot hang/fail setup.
 _setup_proxy_url_endpoint() {
     local url="$1" rest host port
     rest="$url"
@@ -850,7 +851,7 @@ setup_network_refresh() {
         fi
     fi
     if [[ -z "$url" ]]; then
-        if [[ "${SETUP_USE_PROXY:-0}" == "1" ]] || port_tcp_open 127.0.0.1 8118; then
+        if [[ "${SETUP_USE_PROXY:-}" == "1" ]] || { [[ "${SETUP_USE_PROXY:-}" != "0" ]] && port_tcp_open 127.0.0.1 8118; }; then
             url="http://127.0.0.1:8118"
             source="local"
         fi

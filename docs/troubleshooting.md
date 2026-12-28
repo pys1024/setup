@@ -432,6 +432,13 @@ cat /etc/proxychains4.conf
   最近日志/命令与累计耗时，命令输出在上方滚动；结束报告前也会打印分割线；重定向到文件
   或 CI 时自动纯文本，日志文件不写 ANSI 颜色码；需要关闭颜色用 `--no-color`，需要关闭
   固定状态区用 `SETUP_NO_UI=1`；
+- **本机 8118 代理导致 apt 频繁 502/超时**：如果启动日志显示
+  `Network: configured proxy source=local`，但 WSL 内并没有可用的 Linux privoxy，
+  说明 `127.0.0.1:8118` 被其他程序占用（也可能是 Windows 侧端口转发/残留代理）；
+  脚本会先走它、失败后回退直连，因此看起来“apt 频繁失败但最终成功”且耗时很长。
+  用 `sudo ss -ltnp 'sport = :8118'` 和 `systemctl status privoxy` 检查占用；可设
+  `SETUP_USE_PROXY=0` 禁用自动使用本机 8118（显式 `SETUP_PROXY_URL`/标准代理变量仍生效），
+  或释放 8118 后重跑 `./setup.sh --only proxy`；
 - **公司内网/外网不可达（内部 Proxy）**：在 shell 中 `export SETUP_PROXY_URL=http://proxy.corp:8080`
   （或写入 `~/.config/setup/secrets.env` 的 `SETUP_PROXY_URL=...`），也可使用标准
   `http_proxy`/`https_proxy`/`all_proxy` 环境变量；代理失败会再直连一次，仍不可达则记录

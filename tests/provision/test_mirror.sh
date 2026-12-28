@@ -164,6 +164,19 @@ SETUP_MIRROR=official
 mirror_pip_apply || fail "pip official failed"
 [[ ! -e "$PIP_CONF" ]] || fail "pip official should remove managed file"
 
+# pip: fresh pip.conf has a single [global] section and is idempotent
+rm -rf "$PIP_DIR"
+SETUP_MIRROR=cn
+mirror_pip_apply || fail "pip fresh cn failed"
+assert_eq "1" "$(grep -c '^\[global\]$' "$PIP_CONF")" "pip fresh single global section"
+assert_contains "$(cat "$PIP_CONF")" "index-url = https://pypi.tuna.tsinghua.edu.cn/simple" "pip fresh index"
+assert_contains "$(cat "$PIP_CONF")" "trusted-host = pypi.tuna.tsinghua.edu.cn" "pip fresh trusted-host"
+MIRROR_LAST_CHANGED=1
+mirror_pip_apply || fail "pip fresh second run failed"
+assert_eq "0" "$MIRROR_LAST_CHANGED" "pip fresh unchanged second run"
+SETUP_MIRROR=official
+mirror_pip_apply || fail "pip fresh official failed"
+
 # pip preserves unrelated user keys across cn/official
 printf '[global]\ntimeout = 30\n' > "$PIP_CONF"
 SETUP_MIRROR=cn

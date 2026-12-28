@@ -166,6 +166,9 @@ install -m 600 provision/templates/secrets.env.example ~/.config/setup/secrets.e
 4. 直连（清除继承的代理变量后再尝试）。
 
 - `NO_PROXY`/`no_proxy` 会原样传递；默认 `no_proxy=localhost,127.0.0.1,::1`；
+- `SETUP_USE_PROXY=0` 可关闭“自动使用本机 8118”行为（仍优先使用显式
+  `SETUP_PROXY_URL`/标准代理变量，否则直连）；当 8118 被其他程序占用或代理返回
+  502/超时时可用它避免 apt 先走坏代理再回退直连；
 - 配置了代理时先走代理；代理失败后最多再直连重试一次（`SETUP_NETWORK_RETRY_DIRECT=0`
   可关闭直连重试）；本地回环代理端口未监听时自动忽略，避免残留 `mproxy` 环境卡住；
 - 联网超时（单位秒，均为 shell 环境变量）可通过下列变量调整：

@@ -414,7 +414,8 @@ _mirror_pip_desired_content() {
             if [[ "${#preserved[@]}" -gt 0 ]]; then
                 printf '%s\n' "${preserved[@]}"
             fi
-            printf '[global]\n%s\n' "${managed[@]}"
+            printf '[global]\n'
+            printf '%s\n' "${managed[@]}"
         fi
         return 0
     fi

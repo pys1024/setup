@@ -108,6 +108,11 @@ EOF
 body="$(setup_curl_fetch "https://example.test/direct")" || fail "dead proxy direct fallback failed"
 assert_eq "direct-body" "$body" "direct fallback body"
 assert_eq "2" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "proxy attempt then direct"
+# SETUP_USE_PROXY=0 disables local 8118 auto-detection, but explicit proxy still wins
+direct_env="$(SETUP_USE_PROXY=0 setup_run_network env)"
+[[ "$direct_env" != *"http_proxy="* && "$direct_env" != *"https_proxy="* ]] || fail "SETUP_USE_PROXY=0 should disable local proxy"
+explicit_env="$(SETUP_USE_PROXY=0 SETUP_PROXY_URL="http://proxy.corp.example:8080" setup_run_network env)"
+assert_contains "$explicit_env" "http_proxy=http://proxy.corp.example:8080" "SETUP_USE_PROXY=0 keeps explicit proxy"
 port_tcp_open() { return 1; }
 direct_env="$(http_proxy=http://127.0.0.1:8118 setup_run_network env)"
 [[ "$direct_env" != *"http_proxy="* && "$direct_env" != *"https_proxy="* ]] || fail "direct mode leaks inherited proxy env"
