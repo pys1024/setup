@@ -17,6 +17,7 @@ export PATH="$TEST_MOCK_BIN:$PATH"
 
 unset WSL_DISTRO_NAME WSL_INTEROP || true
 unset DISPLAY WAYLAND_DISPLAY || true
+unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY SETUP_PROXY_URL || true
 
 fail() {
     echo "FAIL: $*" >&2

@@ -30,12 +30,18 @@
 
     "providers": {
         "segate": {
-            "package": "aisdk:@ai-sdk/openai-compatible",
+            //@opencode/ai/providers/openai
+            //@opencode/ai/providers/openai/chat
+            //@opencode/ai/providers/openai/responses
+            //@opencode/ai/providers/openai-compatible
+            //@opencode/ai/providers/openai-compatible/responses
+            //"package": "aisdk:@ai-sdk/openai-compatible",
+            "package": "@opencode/ai/providers/openai-compatible/responses",
             "name": "SEGate",
             "settings": {
                 //"baseURL": "http://127.0.0.1:4080/v1",
                 "baseURL": "http://10.18.68.250:4080/v1",
-                "apiKey": "sk-1234"
+                "apiKey": "{env:SEGATE_API_KEY}"
             },
             "models": {
                 "deepseek-v4-flash": {
@@ -54,6 +60,38 @@
                 },
                 "models-gemini-3.8-flash": {
                     "name": "Gemini-3.8-flash",
+                    "limit": {
+                        "context": 1000000,
+                        "output": 16384
+                    }
+                }
+            }
+        },
+
+        "my-gpt": {
+            "package": "@opencode/ai/providers/openai/responses",
+            "name": "My OpenAI GPT",
+            "settings": {
+                "baseURL": "https://api.openai.com/v1",
+                "apiKey": "{env:OPENAI_API_KEY}"
+            },
+            "models": {
+                "gpt-6.3-astra": {
+                    "name": "GPT-6.3-Astra",
+                    "limit": {
+                        "context": 1000000,
+                        "output": 16384
+                    }
+                },
+                "gpt-6.2-astra": {
+                    "name": "GPT-6.2-Astra",
+                    "limit": {
+                        "context": 1000000,
+                        "output": 16384
+                    }
+                },
+                "gpt-5.3-codex": {
+                    "name": "GPT-5.3-Codex",
                     "limit": {
                         "context": 1000000,
                         "output": 16384

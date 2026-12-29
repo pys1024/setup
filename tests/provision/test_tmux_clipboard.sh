@@ -75,5 +75,6 @@ assert_eq "paste-wayland-text" "$(cat "$TMUX_BUFFER")" "paste uses wl-paste on W
 grep -q 'WAYLAND_DISPLAY' "$PROJECT_ROOT/.tmux.conf" || fail "tmux update-environment lacks WAYLAND_DISPLAY"
 grep -q 'copy_to_clipboard.sh' "$PROJECT_ROOT/.tmux.conf" || fail "tmux y binding missing"
 grep -q 'paste_from_clipboard.sh' "$PROJECT_ROOT/.tmux.conf" || fail "tmux C-y binding missing"
+grep -qE '^[[:space:]]*set -g renumber-windows on([[:space:]]|$)' "$PROJECT_ROOT/.tmux.conf" || fail "tmux renumber-windows not enabled"
 
 echo "PASS test_tmux_clipboard"

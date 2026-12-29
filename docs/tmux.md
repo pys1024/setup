@@ -12,6 +12,7 @@
 | 透传 | `allow-passthrough on` |
 | 鼠标 | 默认 `mouse off`；prefix `M` 开启 / prefix `m` 关闭 |
 | base index | `base-index 1`、`pane-base-index 1` |
+| window 编号 | `renumber-windows on`：关闭中间 window 后自动重排为连续编号（仍从 1 开始）；内部 `window_id`（如 `@3`）不变，agent-tracker/hooks 仍按稳定 ID 关联 |
 | history-limit | 20000 |
 | 其他 | `focus-events on`、`extended-keys on`、`escape-time 0`、`repeat-time 300`、`detach-on-destroy off`、`exit-empty on` |
 | 自动重命名 | `automatic-rename off`、`allow-rename off` |

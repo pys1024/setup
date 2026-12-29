@@ -46,6 +46,7 @@
     ignorecase = false
     autocrlf = input
     editor = vim
+    longpaths = true
     pager = delta
 [user]
     name = pengyongsheng

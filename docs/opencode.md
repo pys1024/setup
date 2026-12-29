@@ -73,24 +73,38 @@
 ```jsonc
 "providers": {
   "segate": {
-    "package": "aisdk:@ai-sdk/openai-compatible",
+    "package": "@opencode/ai/providers/openai-compatible/responses",
     "name": "SEGate",
     "settings": {
       "baseURL": "http://10.18.68.250:4080/v1",
-      "apiKey": "..."   // 本地内网 key，文档不复述
+      "apiKey": "{env:SEGATE_API_KEY}"
     },
     "models": {
       "deepseek-v4-flash": { ... },
       "deepseek-v4-pro": { ... },
       "models-gemini-3.8-flash": { ... }
     }
+  },
+  "my-gpt": {
+    "package": "@opencode/ai/providers/openai/responses",
+    "name": "My OpenAI GPT",
+    "settings": {
+      "baseURL": "https://api.openai.com/v1",
+      "apiKey": "{env:OPENAI_API_KEY}"
+    },
+    "models": {
+      "gpt-6.3-astra": { ... },
+      "gpt-6.2-astra": { ... },
+      "gpt-5.3-codex": { ... }
+    }
   }
 }
 ```
 
-模型限制：上下文 1000000、输出 16384。  
-**注意**：`apiKey` 当前以内联形式写在仓库文件中；如果仓库会共享/推送，建议改用
-环境变量并轮换已暴露的 key。
+模型限制：上下文 1000000、输出 16384。 Provider 的 `apiKey` 使用 OpenCode V2 的
+`{env:VARIABLE}` 变量替换读取环境变量：`segate` 使用 `SEGATE_API_KEY`，`my-gpt` 使用
+`OPENAI_API_KEY`。不要将真实 key 写入仓库或本地跟踪配置；启动 OpenCode 的 shell/服务环境
+需预先导出对应变量（例如在本地未跟踪环境文件中 `export OPENAI_API_KEY=...`）。
 
 ## 3. `cli.json`
 
