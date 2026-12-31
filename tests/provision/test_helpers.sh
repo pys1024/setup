@@ -327,4 +327,40 @@ PATH="$SAVED_PATH"
 IS_WSL="$SAVED_IS_WSL"
 unset SETUP_WSL_WINDOWS_MOUNT_ROOT
 
+# nvm activation follows active/default version only, never every installed version
+SAVED_PATH="$PATH"
+SAVED_NVM_DIR="${NVM_DIR:-}"
+SAVED_NVM_BIN="${NVM_BIN:-}"
+mkdir -p "$HOME/.nvm/versions/node/v24.0.0/bin" "$HOME/.nvm/versions/node/v26.15.1/bin"
+for v in v24.0.0 v26.15.1; do
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$HOME/.nvm/versions/node/$v/bin/node"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$HOME/.nvm/versions/node/$v/bin/npm"
+    chmod +x "$HOME/.nvm/versions/node/$v/bin/node" "$HOME/.nvm/versions/node/$v/bin/npm"
+done
+cat > "$HOME/.nvm/nvm.sh" <<'EOF'
+nvm() {
+    if [[ "${1:-}" == "version" && "${2:-}" == "default" ]]; then
+        printf 'v26.15.1\n'
+    fi
+}
+EOF
+export NVM_DIR="$HOME/.nvm"
+export NVM_BIN="$HOME/.nvm/versions/node/v26.15.1/bin"
+PATH="/usr/bin:/bin"
+setup_activate_toolchains
+assert_contains ":$PATH:" ":$NVM_BIN:" "setup activation uses NVM_BIN"
+[[ ":$PATH:" != *":$HOME/.nvm/versions/node/v24.0.0/bin:"* ]] || fail "setup activation must not add inactive nvm version"
+unset NVM_BIN
+PATH="/usr/bin:/bin"
+setup_activate_toolchains
+assert_contains ":$PATH:" ":$HOME/.nvm/versions/node/v26.15.1/bin:" "setup activation resolves nvm default"
+[[ ":$PATH:" != *":$HOME/.nvm/versions/node/v24.0.0/bin:"* ]] || fail "setup activation must not add inactive nvm version by default"
+PATH="$SAVED_PATH"
+export NVM_DIR="$SAVED_NVM_DIR"
+if [[ -n "$SAVED_NVM_BIN" ]]; then
+    export NVM_BIN="$SAVED_NVM_BIN"
+else
+    unset NVM_BIN
+fi
+
 echo "PASS test_helpers"

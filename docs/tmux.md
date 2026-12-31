@@ -99,10 +99,15 @@ tmux 右侧状态栏支持**按机器切换 profile**，由
 - `plain` 默认**不启用 rainbarf**（即使已安装）；需要 rainbarf 时显式切换
   `rainbarf` 或 `rainbarf+work`；
 - `agent`/`agent+work` 的模块由
-  `~/.config/agent-tracker/agent-config.json` 的 `status_right` 控制；
-  当前 `host`/`jobs`/`scratch=true`，`cpu`/`network`/`memory=false`；
-  CPU/网络实现是 macOS 语法，Linux 上不要启用；memory 还需要
-  `mem_usage_cache.py`；
+  `~/.config/agent-tracker/agent-config.json` 的 `status_right` 控制（也可用 palette
+  `M-s` → `Bottom-right Status` 切换）；当前实际启用 `cpu`/`load`/`network`/`ram`/
+  `disk`/`battery`/`jobs`/`scratch`，关闭 `ip`/`memory`/`flash_moe`/`host`/`uptime`/
+  三个 memory totals（`battery` 无电池硬件时自动隐藏，面板标为 `N/A`）；Linux 下
+  CPU 来自 `/proc/stat`、网络来自 `/proc/net/dev` + `/proc/net/route`、主 IP 取默认
+  路由接口或首个非回环物理接口的 IPv4、RAM 来自 `/proc/meminfo`、tmux 内存由
+  `tmux`+`ps` 原生汇总（无需 `mem_usage_cache.py`）、load/disk/battery/uptime 来自
+  `/proc/loadavg`、`df -Pk`、`/sys/class/power_supply`、`/proc/uptime`，macOS 继续使用
+  `top`/`netstat`/`route`/`sysctl`/`pmset`/`df`，RAM 使用 `hw.memsize`+`vm_stat`；
 - `work` 行显示 `⌖ goal path › thread name`（无 goal 时回退到 thread/draft 名称）、
   todo 数量/预览、last user message、agent 状态；setup 的 OpenCode 插件目前不写
   `lastmsg_*`，所以 last message 部分可能为空；goal/todo 有数据时才显示。
@@ -281,8 +286,9 @@ move-window-to <N> 把当前 window 移到第 N 个 session 并切换
 - `minimal` 仅最小化状态栏的外部命令调用，hooks 仍在焦点/启动时执行；
 - `*+work` 第二行依赖 agent-tracker 的 goals/todos/agent 状态；`lastmsg_*`
   目前 setup 插件不写，可能为空；
-- `agent` 模式的 `status_right` 模块由 `agent-config.json` 控制，CPU/网络/内存
-  在 Linux 上未适配/未启用；
+- `agent` 模式的 `status_right` 模块由 `agent-config.json` 控制，CPU/网络/IP/RAM/
+  tmux 内存及 byobu 风格 load/disk/battery/uptime 已适配 Linux 原生数据源，可用
+  `M-s` → `Bottom-right Status` 开关；
 - `tmux/.tmux.conf` 为遗留副本，不要编辑它来改当前行为；
 - zsh 的 `TERM=screen-256color` 未删除（P1-5 跳过）；如果使用 zsh + tmux-256color，
   建议删除该行。

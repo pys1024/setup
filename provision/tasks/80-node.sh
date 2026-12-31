@@ -58,14 +58,18 @@ _node_install_nvm() {
 }
 
 _node_export_path() {
-    local nvm_dir nodebin
-    nvm_dir="$(_node_nvm_dir)"
-    for nodebin in "$nvm_dir"/versions/node/*/bin; do
-        if [[ -x "$nodebin/node" && -x "$nodebin/npm" ]]; then
-            export PATH="$nodebin:$PATH"
-            return 0
-        fi
-    done
+    local nodebin="${NVM_BIN:-}"
+    if [[ -n "$nodebin" && -x "${nodebin%/}/node" && -x "${nodebin%/}/npm" ]]; then
+        export PATH="${nodebin%/}:${PATH:-}"
+        return 0
+    fi
+    if command_exists node && command_exists npm; then
+        return 0
+    fi
+    if nodebin="$(setup_node_active_bin)"; then
+        export PATH="$nodebin:${PATH:-}"
+        return 0
+    fi
     if command_exists node; then
         export PATH="$(dirname "$(setup_command_path node)"):$PATH"
         return 0
@@ -103,7 +107,7 @@ task_node_check() {
 }
 
 task_node_apply() {
-    local nvm_dir changed=0 version_spec install_arg alias_target label
+    local nvm_dir changed=0 version_spec install_arg alias_target label previous_version="" current_version=""
     nvm_dir="$(_node_nvm_dir)"
     version_spec="$(_node_desired_version)"
     if [[ "$version_spec" == "lts" ]]; then
@@ -131,6 +135,7 @@ task_node_apply() {
         if [[ "$version_spec" == "16" && -z "${SETUP_NODE_VERSION:-}" ]]; then
             setup_log_warn "glibc $(_node_glibc_version) cannot run official Node.js >= 18; installing Node.js 16 (set SETUP_NODE_VERSION to override)"
         fi
+        previous_version="$(setup_nvm_default_version || true)"
         _node_run_nvm install "$install_arg" || {
             TASK_DETAIL="nvm install $install_arg failed"
             return 1
@@ -139,6 +144,18 @@ task_node_apply() {
             TASK_DETAIL="nvm alias default failed"
             return 1
         }
+        current_version="$(setup_nvm_default_version || true)"
+        if [[ -n "$previous_version" && -n "$current_version" && "$previous_version" != "$current_version" ]]; then
+            setup_log_info "Reinstalling global npm packages from $previous_version to $current_version via nvm..."
+            _node_run_nvm reinstall-packages "$previous_version" || {
+                TASK_DETAIL="nvm reinstall-packages $previous_version failed"
+                return 1
+            }
+        fi
+        if [[ -n "$current_version" && -x "$nvm_dir/versions/node/$current_version/bin/node" ]]; then
+            export NVM_BIN="$nvm_dir/versions/node/$current_version/bin"
+            export PATH="$NVM_BIN:${PATH:-}"
+        fi
         changed=1
     fi
     _node_export_path || true

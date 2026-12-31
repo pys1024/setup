@@ -124,7 +124,8 @@ reset_state() {
     : > "$APT_LOG"; : > "$NVM_LOG"; : > "$NVM_ENV_LOG"; : > "$CURL_LOG"; : > "$RUSTUP_LOG"
     : > "$APT_INSTALLED"; : > "$APT_AVAILABLE"
     rm -rf "$HOME/.nvm" "$HOME/.cargo" "$HOME/.local" "$HOME/.config/go"
-    rm -f "$TEST_MOCK_BIN/node" "$TEST_MOCK_BIN/npm" "$TEST_MOCK_BIN/go" "$TEST_MOCK_BIN/java" "$TEST_MOCK_BIN/javac" "$TEST_MOCK_BIN/python3" "$TEST_MOCK_BIN/pip3"
+    rm -f "$TEST_TMP/nvm-default" "$TEST_MOCK_BIN/node" "$TEST_MOCK_BIN/npm" "$TEST_MOCK_BIN/go" "$TEST_MOCK_BIN/java" "$TEST_MOCK_BIN/javac" "$TEST_MOCK_BIN/python3" "$TEST_MOCK_BIN/pip3"
+    unset TEST_FAKE_NVM_VERSION NVM_BIN
     export NVM_DIR="$HOME/.nvm" CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup"
     report_init
     SETUP_MODE="ensure"
@@ -145,7 +146,12 @@ cat > "$FAKE_NVM_SCRIPT" <<'EOF'
 nvm() {
     printf 'nvm %s\n' "$*" >> "$NVM_LOG"
     printf 'NVM_NODEJS_ORG_MIRROR=%s\n' "${NVM_NODEJS_ORG_MIRROR:-}" >> "$NVM_ENV_LOG"
+    if [[ "${1:-}" == "version" && "${2:-}" == "default" ]]; then
+        cat "$TEST_TMP/nvm-default" 2>/dev/null || true
+        return 0
+    fi
     if [[ "${1:-}" == "install" ]]; then
+        printf '%s\n' "${TEST_FAKE_NVM_VERSION:-v24.0.0}" > "$TEST_TMP/nvm-default"
         printf '#!/usr/bin/env bash\necho v24.0.0\n' > "$TEST_MOCK_BIN/node"
         printf '#!/usr/bin/env bash\necho 11.0.0\n' > "$TEST_MOCK_BIN/npm"
         chmod +x "$TEST_MOCK_BIN/node" "$TEST_MOCK_BIN/npm"
@@ -207,12 +213,31 @@ task_node_apply || fail "node existing apply"
 assert_eq "0" "$(wc -l < "$NVM_LOG" | tr -d ' ')" "existing node ensure no nvm call"
 # update mode runs nvm install --lts
 SETUP_MODE="update"
+export TEST_FAKE_NVM_VERSION="v26.15.1"
 rc=0; set +e; task_node_check; rc=$?; set -e
 assert_status 4 "$rc" "node update check status"
 : > "$NVM_LOG"
 task_node_apply || fail "node update apply"
 assert_contains "$(cat "$NVM_LOG")" "nvm install --lts" "node update nvm install"
+assert_contains "$(cat "$NVM_LOG")" "nvm reinstall-packages v24.0.0" "node update migrates global packages"
+unset TEST_FAKE_NVM_VERSION
 SETUP_MODE="ensure"
+# _node_export_path follows the active nvm default instead of the first installed version
+reset_state
+mkdir -p "$HOME/.nvm/versions/node/v24.0.0/bin" "$HOME/.nvm/versions/node/v26.15.1/bin"
+for v in v24.0.0 v26.15.1; do
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$HOME/.nvm/versions/node/$v/bin/node"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$HOME/.nvm/versions/node/$v/bin/npm"
+    chmod +x "$HOME/.nvm/versions/node/$v/bin/node" "$HOME/.nvm/versions/node/$v/bin/npm"
+done
+cp "$FAKE_NVM_SCRIPT" "$HOME/.nvm/nvm.sh"
+printf 'v26.15.1\n' > "$TEST_TMP/nvm-default"
+SAVED_PATH="$PATH"
+PATH="/usr/bin:/bin"
+_node_export_path || fail "node export path failed"
+assert_eq "$HOME/.nvm/versions/node/v26.15.1/bin" "${PATH%%:*}" "node export uses active nvm default"
+PATH="$SAVED_PATH"
+unset NVM_BIN
 # Ubuntu 18.04 / glibc 2.27 cannot run official Node >= 18 binaries; fall back to Node 16
 reset_state
 mock_cmd getconf <<'EOF'

@@ -2,11 +2,16 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -77,12 +82,18 @@ type appConfig struct {
 
 type statusRightConfig struct {
 	CPU           *bool `json:"cpu,omitempty"`
+	Load          *bool `json:"load,omitempty"`
 	Network       *bool `json:"network,omitempty"`
+	IP            *bool `json:"ip,omitempty"`
+	RAM           *bool `json:"ram,omitempty"`
 	Memory        *bool `json:"memory,omitempty"`
 	MemoryTotals  *bool `json:"memory_totals,omitempty"`
 	WindowMemory  *bool `json:"window_memory,omitempty"`
 	SessionMemory *bool `json:"session_memory,omitempty"`
 	TotalMemory   *bool `json:"total_memory,omitempty"`
+	Disk          *bool `json:"disk,omitempty"`
+	Battery       *bool `json:"battery,omitempty"`
+	Uptime        *bool `json:"uptime,omitempty"`
 	Scratch       *bool `json:"scratch,omitempty"`
 	FlashMoe      *bool `json:"flash_moe,omitempty"`
 	Host          *bool `json:"host,omitempty"`
@@ -640,13 +651,8 @@ func stopRunningApp(record *agentRecord) {
 		}
 	}
 	if record.Port > 0 {
-		out, err := exec.Command("lsof", "-ti", "tcp:"+strconv.Itoa(record.Port), "-sTCP:LISTEN", "-n").Output()
-		if err == nil {
-			for _, raw := range strings.Fields(strings.TrimSpace(string(out))) {
-				if pid, perr := strconv.Atoi(raw); perr == nil && pid > 0 {
-					_ = syscall.Kill(pid, syscall.SIGTERM)
-				}
-			}
+		for _, pid := range portListenerPIDs(record.Port) {
+			_ = syscall.Kill(pid, syscall.SIGTERM)
 		}
 	}
 }
@@ -2003,7 +2009,7 @@ func detectCurrentAgentFromTmux(windowID string) (currentAgentRef, error) {
 func gatedWorkspaceCommand(workspaceRoot, readyMarker, successCmd string) string {
 	failurePath := bootstrapFailedPath(workspaceRoot)
 	return fmt.Sprintf(
-		"cd %s; while [ ! -f %s ] && [ ! -f %s ]; do sleep 0.2; done; if [ -f %s ]; then cat %s 2>/dev/null; printf '\\nSee %%s\\n' %s; exec ${SHELL:-/bin/zsh}; fi; %s",
+		"cd %s; while [ ! -f %s ] && [ ! -f %s ]; do sleep 0.2; done; if [ -f %s ]; then cat %s 2>/dev/null; printf '\\nSee %%s\\n' %s; exec ${SHELL:-/bin/bash}; fi; %s",
 		shellQuote(workspaceRoot),
 		shellQuote(readyMarker),
 		shellQuote(failurePath),
@@ -2098,11 +2104,11 @@ func launchAgentLayout(record *agentRecord) (err error) {
 		_ = saveRegistry(reg)
 	}
 
-	aiCmd := fmt.Sprintf("cd %s; exec ${SHELL:-/bin/zsh}", shellQuote(record.RepoCopyPath))
+	aiCmd := fmt.Sprintf("cd %s; exec ${SHELL:-/bin/bash}", shellQuote(record.RepoCopyPath))
 	gitCmd := gatedWorkspaceCommand(
 		record.WorkspaceRoot,
 		bootstrapGitReadyPath(record.WorkspaceRoot),
-		fmt.Sprintf("cd %s; if command -v lazygit >/dev/null 2>&1; then lazygit; fi; exec ${SHELL:-/bin/zsh}", shellQuote(record.RepoCopyPath)),
+		fmt.Sprintf("cd %s; if command -v lazygit >/dev/null 2>&1; then lazygit; fi; exec ${SHELL:-/bin/bash}", shellQuote(record.RepoCopyPath)),
 	)
 	runCmd := agentRunPaneCommand(record)
 	for pane, cmd := range map[string]string{aiPane: aiCmd, gitPane: gitCmd, runPane: runCmd} {
@@ -2272,7 +2278,7 @@ func agentRunPaneCommand(record *agentRecord) string {
 	shellCmd := gatedWorkspaceCommand(
 		record.WorkspaceRoot,
 		bootstrapRepoReadyPath(record.WorkspaceRoot),
-		fmt.Sprintf("cd %s; exec ${SHELL:-/bin/zsh}", shellQuote(record.WorkspaceRoot)),
+		fmt.Sprintf("cd %s; exec ${SHELL:-/bin/bash}", shellQuote(record.WorkspaceRoot)),
 	)
 	if record.Runtime != "flutter" || strings.TrimSpace(record.Device) == "" {
 		return shellCmd
@@ -2280,7 +2286,7 @@ func agentRunPaneCommand(record *agentRecord) string {
 	return gatedWorkspaceCommand(
 		record.WorkspaceRoot,
 		bootstrapRepoReadyPath(record.WorkspaceRoot),
-		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/zsh}", shellQuote(record.WorkspaceRoot), shellQuote(record.Device)),
+		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/bash}", shellQuote(record.WorkspaceRoot), shellQuote(record.Device)),
 	)
 }
 
@@ -3317,7 +3323,11 @@ if [[ "$device" == "web-server" ]]; then
 fi
 
 cd "$DIR"
-exec script -qF "$logfile" bash -lc "cd \"$DIR/repo\" && exec flutter run -d \"$device\""
+if script --help 2>&1 | grep -q -- '--command'; then
+  exec script -q -f -e -c "bash -lc 'cd \"$DIR/repo\" && exec flutter run -d \"$device\"'" "$logfile"
+else
+  exec script -qF "$logfile" bash -lc "cd \"$DIR/repo\" && exec flutter run -d \"$device\""
+fi
 `
 	ensurePath := filepath.Join(workspaceRoot, "ensure-server.sh")
 	if err := os.WriteFile(ensurePath, []byte(ensureServer), 0o755); err != nil {
@@ -3402,14 +3412,6 @@ func portClaimedByRegistry(port int) bool {
 	return false
 }
 
-func portFree(port int) bool {
-	cmd := exec.Command("lsof", "-PiTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-n")
-	if err := cmd.Run(); err == nil {
-		return false
-	}
-	return true
-}
-
 func loadRegistry() (*registry, error) {
 	path := registryPath()
 	reg := &registry{Agents: map[string]*agentRecord{}}
@@ -3461,10 +3463,10 @@ func configPath() string {
 
 func loadAppConfig() appConfig {
 	cfg := appConfig{Keys: keyConfig{
-		MoveLeft:   "n",
-		MoveRight:  "i",
-		MoveUp:     "u",
-		MoveDown:   "e",
+		MoveLeft:   "h",
+		MoveRight:  "l",
+		MoveUp:     "k",
+		MoveDown:   "j",
 		Edit:       "Enter",
 		Cancel:     "Escape",
 		AddTodo:    "a",
@@ -3582,10 +3584,15 @@ func syncChromeForFeature(featurePath string, allowOpen bool) error {
 	if !allowOpen {
 		return nil
 	}
-	if _, err := browserCreateTarget(version.WebSocketDebuggerURL, cfg.URL, true); err != nil {
+	targetID, err := browserCreateTarget(version.WebSocketDebuggerURL, cfg.URL, true)
+	if err != nil {
 		return err
 	}
-	if err := browserActivateLastTab(); err != nil {
+	if runtime.GOOS == "darwin" {
+		if err := browserActivateLastTab(); err != nil {
+			return err
+		}
+	} else if err := browserActivateTarget(targetID); err != nil {
 		return err
 	}
 	if target, err := browserTargetForURL(cfg.URL); err == nil && target != nil {
@@ -3640,29 +3647,54 @@ func streamBrowserLogs(featurePath string, duration time.Duration, writer io.Wri
 }
 
 func ensureChromeForTestingAvailable() (string, error) {
-	if runtime.GOOS != "darwin" {
-		return "", fmt.Errorf("Chrome for Testing browser control currently supports macOS only")
+	switch runtime.GOOS {
+	case "darwin":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		candidates := []string{}
+		defaultApp := "/Applications/Google Chrome for Testing.app"
+		if dirExists(defaultApp) {
+			candidates = append(candidates, defaultApp)
+		}
+		matches, err := filepath.Glob(filepath.Join(home, "Library", "Caches", "ms-playwright", "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app"))
+		if err == nil {
+			candidates = append(candidates, matches...)
+		}
+		sort.Strings(candidates)
+		for i := len(candidates) - 1; i >= 0; i-- {
+			if dirExists(candidates[i]) {
+				return candidates[i], nil
+			}
+		}
+		return "", fmt.Errorf("Chrome for Testing not found; install it with `npx playwright install chromium`")
+	case "linux":
+		return findLinuxChrome()
+	default:
+		return "", fmt.Errorf("Chrome browser control is not supported on %s", runtime.GOOS)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
+}
+
+func findLinuxChrome() (string, error) {
 	candidates := []string{}
-	defaultApp := "/Applications/Google Chrome for Testing.app"
-	if dirExists(defaultApp) {
-		candidates = append(candidates, defaultApp)
-	}
-	matches, err := filepath.Glob(filepath.Join(home, "Library", "Caches", "ms-playwright", "chromium-*", "chrome-mac-arm64", "Google Chrome for Testing.app"))
-	if err == nil {
+	if home, err := os.UserHomeDir(); err == nil {
+		matches, _ := filepath.Glob(filepath.Join(home, ".cache", "ms-playwright", "chromium-*", "chrome-linux*", "chrome"))
 		candidates = append(candidates, matches...)
+	}
+	for _, name := range []string{"google-chrome-for-testing", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"} {
+		if path, err := exec.LookPath(name); err == nil {
+			candidates = append(candidates, path)
+		}
 	}
 	sort.Strings(candidates)
 	for i := len(candidates) - 1; i >= 0; i-- {
-		if dirExists(candidates[i]) {
+		info, err := os.Stat(candidates[i])
+		if err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0 {
 			return candidates[i], nil
 		}
 	}
-	return "", fmt.Errorf("Chrome for Testing not found; install it with `npx playwright install chromium`")
+	return "", fmt.Errorf("Chrome/Chromium not found; install Chromium or run `npx playwright install chromium`")
 }
 
 func browserFeatureTarget(featurePath string) (*featureConfig, *browserTarget, error) {
@@ -3741,24 +3773,36 @@ func ensureChromeForTestingRunning(initialURL string) (browserCDPVersionInfo, er
 	}
 	sanitizeChromeForTestingProfile()
 	launchURL := "about:blank"
-	cmd := exec.Command(
-		"open", "-g", "-a", appPath, "--args",
-		"--user-data-dir="+agentBrowserProfileDir(),
-		"--remote-debugging-port="+strconv.Itoa(agentBrowserPort()),
+	flags := []string{
+		"--user-data-dir=" + agentBrowserProfileDir(),
+		"--remote-debugging-port=" + strconv.Itoa(agentBrowserPort()),
 		"--no-first-run",
 		"--disable-default-apps",
 		"--disable-infobars",
 		"--hide-crash-restore-bubble",
 		"--disable-session-crashed-bubble",
 		"--new-window", launchURL,
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		message := strings.TrimSpace(string(out))
-		if message == "" {
-			message = err.Error()
+	}
+	if runtime.GOOS == "linux" {
+		args := flags
+		if os.Geteuid() == 0 {
+			args = append(args, "--no-sandbox")
 		}
-		return browserCDPVersionInfo{}, fmt.Errorf("failed to launch Chrome for Testing: %s", message)
+		cmd := exec.Command(appPath, args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := cmd.Start(); err != nil {
+			return browserCDPVersionInfo{}, fmt.Errorf("failed to launch Chrome: %w", err)
+		}
+		_ = cmd.Process.Release()
+	} else {
+		cmd := exec.Command("open", append([]string{"-g", "-a", appPath, "--args"}, flags...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			message := strings.TrimSpace(string(out))
+			if message == "" {
+				message = err.Error()
+			}
+			return browserCDPVersionInfo{}, fmt.Errorf("failed to launch Chrome for Testing: %s", message)
+		}
 	}
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
@@ -3859,6 +3903,9 @@ func browserTargetForURL(targetURL string) (*browserTarget, error) {
 }
 
 func browserActivePageURL() (string, error) {
+	if runtime.GOOS != "darwin" {
+		return browserActivePageURLCDP()
+	}
 	output, err := runAppleScript(`tell application "Google Chrome for Testing"
 if (count of windows) is 0 then return ""
 tell window 1
@@ -3870,6 +3917,60 @@ end tell`)
 		return "", err
 	}
 	return strings.TrimSpace(output), nil
+}
+
+func browserPageTargets() ([]browserTarget, error) {
+	targets, err := browserTargets()
+	if err != nil {
+		return nil, err
+	}
+	pages := make([]browserTarget, 0, len(targets))
+	for _, target := range targets {
+		if target.Type != "page" || strings.TrimSpace(target.ParentID) != "" {
+			continue
+		}
+		pages = append(pages, target)
+	}
+	return pages, nil
+}
+
+func browserActivePageURLCDP() (string, error) {
+	pages, err := browserPageTargets()
+	if err != nil {
+		return "", err
+	}
+	firstURL := ""
+	for _, target := range pages {
+		if firstURL == "" {
+			firstURL = target.URL
+		}
+		if strings.TrimSpace(target.WebSocketDebuggerURL) == "" {
+			continue
+		}
+		value, err := browserRuntimeEvaluateValue(target.WebSocketDebuggerURL, "document.visibilityState", false)
+		if err != nil {
+			continue
+		}
+		if state, _ := value.(string); state == "visible" {
+			return target.URL, nil
+		}
+	}
+	if firstURL != "" {
+		return firstURL, nil
+	}
+	return "", fmt.Errorf("no browser page target found")
+}
+
+func browserActivateTarget(targetID string) error {
+	targetID = strings.TrimSpace(targetID)
+	if targetID == "" {
+		return nil
+	}
+	version, err := browserCDPVersion()
+	if err != nil {
+		return err
+	}
+	return browserCDPRequest(version.WebSocketDebuggerURL, "Target.activateTarget", map[string]any{"targetId": targetID}, nil)
 }
 
 func browserActivateExistingTabByURL(targetURL string) (bool, error) {
@@ -3892,6 +3993,19 @@ func browserActivateExistingTabByURL(targetURL string) (bool, error) {
 }
 
 func browserActivateTabFromLiveChromeTabs(targetURL string) (bool, error) {
+	if runtime.GOOS != "darwin" {
+		pages, err := browserPageTargets()
+		if err != nil {
+			return false, err
+		}
+		for _, target := range pages {
+			if !browserURLsMatch(target.URL, targetURL) {
+				continue
+			}
+			return true, browserActivateTarget(target.ID)
+		}
+		return false, nil
+	}
 	tabURLs, err := browserChromeTabURLs()
 	if err != nil {
 		return false, err
@@ -3909,6 +4023,17 @@ func browserActivateTabFromLiveChromeTabs(targetURL string) (bool, error) {
 }
 
 func browserChromeTabURLs() ([]string, error) {
+	if runtime.GOOS != "darwin" {
+		pages, err := browserPageTargets()
+		if err != nil {
+			return nil, err
+		}
+		urls := make([]string, 0, len(pages))
+		for _, target := range pages {
+			urls = append(urls, target.URL)
+		}
+		return urls, nil
+	}
 	output, err := runAppleScript(`tell application "Google Chrome for Testing"
 if (count of windows) is 0 then return ""
 tell window 1
@@ -3937,6 +4062,16 @@ return tabURLs as text`)
 func browserSetChromeActiveTabIndex(index int) error {
 	if index <= 0 {
 		return nil
+	}
+	if runtime.GOOS != "darwin" {
+		pages, err := browserPageTargets()
+		if err != nil {
+			return err
+		}
+		if index > len(pages) {
+			return fmt.Errorf("Chrome tab index is out of range")
+		}
+		return browserActivateTarget(pages[index-1].ID)
 	}
 	_, err := runAppleScript(`on run argv
 set tabIndex to (item 1 of argv) as integer
@@ -3986,6 +4121,16 @@ func browserWaitForActivePageURL(targetURL string) (bool, error) {
 }
 
 func browserActivateLastTab() error {
+	if runtime.GOOS != "darwin" {
+		pages, err := browserPageTargets()
+		if err != nil {
+			return err
+		}
+		if len(pages) == 0 {
+			return fmt.Errorf("Chrome has no page targets")
+		}
+		return browserActivateTarget(pages[len(pages)-1].ID)
+	}
 	_, err := runAppleScript(`tell application "Google Chrome for Testing"
 if (count of windows) is 0 then error "Google Chrome for Testing has no windows"
 tell window 1
@@ -4131,15 +4276,97 @@ func writeCompressedScreenshot(rawPNG []byte, outPath string) error {
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return err
 	}
-	cmd := exec.Command("sips", "-s", "format", "jpeg", "-s", "formatOptions", strconv.Itoa(quality), "-Z", strconv.Itoa(maxSize), rawPath, "--out", outPath)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		message := strings.TrimSpace(string(out))
-		if message == "" {
-			message = err.Error()
+	if sipsPath, err := exec.LookPath("sips"); err == nil && runtime.GOOS == "darwin" {
+		cmd := exec.Command(sipsPath, "-s", "format", "jpeg", "-s", "formatOptions", strconv.Itoa(quality), "-Z", strconv.Itoa(maxSize), rawPath, "--out", outPath)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			message := strings.TrimSpace(string(out))
+			if message == "" {
+				message = err.Error()
+			}
+			return fmt.Errorf("failed to compress screenshot: %s", message)
 		}
-		return fmt.Errorf("failed to compress screenshot: %s", message)
+		return nil
+	}
+	if err := compressScreenshotPNG(rawPNG, outPath, maxSize, quality); err != nil {
+		return fmt.Errorf("failed to compress screenshot: %w", err)
 	}
 	return nil
+}
+
+func compressScreenshotPNG(rawPNG []byte, outPath string, maxSize, quality int) error {
+	src, err := png.Decode(bytes.NewReader(rawPNG))
+	if err != nil {
+		return err
+	}
+	bounds := src.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("screenshot has empty dimensions")
+	}
+	newWidth, newHeight := width, height
+	if maxSize > 0 {
+		if width >= height && width > maxSize {
+			newWidth = maxSize
+			newHeight = (height*maxSize + width/2) / width
+		} else if height > maxSize {
+			newHeight = maxSize
+			newWidth = (width*maxSize + height/2) / height
+		}
+	}
+	if newWidth < 1 {
+		newWidth = 1
+	}
+	if newHeight < 1 {
+		newHeight = 1
+	}
+	source := image.NewRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(source, source.Bounds(), src, bounds.Min, draw.Src)
+	dest := image.NewRGBA(image.Rect(0, 0, newWidth, newHeight))
+	if newWidth == width && newHeight == height {
+		copy(dest.Pix, source.Pix)
+	} else {
+		sums := make([]uint32, newWidth*newHeight*4)
+		counts := make([]uint32, newWidth*newHeight)
+		for y := 0; y < height; y++ {
+			dy := y * newHeight / height
+			for x := 0; x < width; x++ {
+				dx := x * newWidth / width
+				sourceOffset := source.PixOffset(x, y)
+				destIndex := dy*newWidth + dx
+				destOffset := destIndex * 4
+				sums[destOffset] += uint32(source.Pix[sourceOffset])
+				sums[destOffset+1] += uint32(source.Pix[sourceOffset+1])
+				sums[destOffset+2] += uint32(source.Pix[sourceOffset+2])
+				sums[destOffset+3] += uint32(source.Pix[sourceOffset+3])
+				counts[destIndex]++
+			}
+		}
+		for index, count := range counts {
+			if count == 0 {
+				continue
+			}
+			offset := index * 4
+			dest.Pix[offset] = uint8(sums[offset] / count)
+			dest.Pix[offset+1] = uint8(sums[offset+1] / count)
+			dest.Pix[offset+2] = uint8(sums[offset+2] / count)
+			dest.Pix[offset+3] = uint8(sums[offset+3] / count)
+		}
+	}
+	if quality < 1 {
+		quality = 1
+	}
+	if quality > 100 {
+		quality = 100
+	}
+	file, err := os.Create(outPath)
+	if err != nil {
+		return err
+	}
+	if err := jpeg.Encode(file, dest, &jpeg.Options{Quality: quality}); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 func browserListenLogs(pageWSURL string, duration time.Duration, writer io.Writer) error {

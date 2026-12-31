@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -314,9 +313,9 @@ func (m *todoPanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *todoPanelModel) updateList(key string) (tea.Model, tea.Cmd) {
 	switch key {
-	case "u", "up":
+	case "u", "k", "up":
 		m.moveSelection(-1)
-	case "e", "down":
+	case "e", "j", "down":
 		m.moveSelection(1)
 	case ",":
 		m.moveSelection(-5)
@@ -326,10 +325,10 @@ func (m *todoPanelModel) updateList(key string) (tea.Model, tea.Cmd) {
 		return m.moveSelectedTodo(-1)
 	case "ctrl+e":
 		return m.moveSelectedTodo(1)
-	case "n", "left":
+	case "n", "h", "left":
 		m.setFocusedPane(m.lastWindowPane)
 		m.clampSelections()
-	case "i", "right":
+	case "i", "l", "right":
 		m.setFocusedPane(todoPanelPaneGlobal)
 		m.clampSelections()
 	case "tab", "shift+tab":
@@ -376,7 +375,7 @@ func (m *todoPanelModel) updateList(key string) (tea.Model, tea.Cmd) {
 		m.addCursor = 0
 		m.addScope = m.defaultAddScope()
 		m.addPrepend = false
-	case "k":
+	case "K":
 		m.mode = todoPanelModeAdd
 		m.addText = nil
 		m.addCursor = 0
@@ -830,11 +829,11 @@ func (m *todoPanelModel) renderFooter(w int) string {
 		)
 	} else {
 		footer = pickRenderedShortcutFooter(contentWidth, renderSegments,
-			[][2]string{{"u/e", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "completed"}, {"Ctrl-U/E", "reorder"}, {"n/i", "column"}, {"Tab", "window"}, {"Shift-N/I", "scope"}, {"a/Alt-A", "add"}, {"k", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "delete"}, {"1/2/3", "priority"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"Ctrl-U/E", "reorder"}, {"n/i", "col"}, {"Tab", "win"}, {"N/I", "scope"}, {"a/Alt-A", "add"}, {"k", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"n/i", "col"}, {"Tab", "win"}, {"N/I", "scope"}, {"a/Alt-A", "add"}, {"k", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"n/i", "col"}, {"Tab", "win"}, {"a/Alt-A", "add"}, {"k", "insert top"}, {"E", "edit"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"a/Alt-A", "add"}, {"E", "edit"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "completed"}, {"Ctrl-U/E", "reorder"}, {"h/l", "column"}, {"Tab", "window"}, {"Shift-N/I", "scope"}, {"a/Alt-A", "add"}, {"K", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "delete"}, {"1/2/3", "priority"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"Ctrl-U/E", "reorder"}, {"h/l", "col"}, {"Tab", "win"}, {"N/I", "scope"}, {"a/Alt-A", "add"}, {"K", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"h/l", "col"}, {"Tab", "win"}, {"N/I", "scope"}, {"a/Alt-A", "add"}, {"K", "insert top"}, {"E", "edit"}, {"y", "copy"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"h/l", "col"}, {"Tab", "win"}, {"a/Alt-A", "add"}, {"K", "insert top"}, {"E", "edit"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "goto"}, {"Space", "toggle"}, {"c", "done"}, {"a/Alt-A", "add"}, {"E", "edit"}, {"d", "del"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
 			[][2]string{{"Esc", "close"}, {footerHintToggleKey, "more"}},
 		)
 	}
@@ -1221,14 +1220,8 @@ func writeTodoClipboard(value string) error {
 	if value == "" {
 		return fmt.Errorf("nothing to copy")
 	}
-	cmd := exec.Command("pbcopy")
-	cmd.Stdin = strings.NewReader(value)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		message := strings.TrimSpace(string(output))
-		if message == "" {
-			return err
-		}
-		return fmt.Errorf("clipboard copy failed: %s", message)
+	if err := writeSystemClipboard([]byte(value)); err != nil {
+		return fmt.Errorf("clipboard copy failed: %w", err)
 	}
 	return nil
 }

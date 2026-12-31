@@ -734,10 +734,10 @@ func (m *boardPanelModel) handleKey(key string) {
 	vis := m.rowsVisible()
 	if m.focusDetail {
 		switch key {
-		case "u", "up":
+		case "u", "k", "up":
 			m.detailOffset = maxInt(0, m.detailOffset-1)
 			return
-		case "e", "down":
+		case "e", "j", "down":
 			m.detailOffset = minInt(m.maxDetailOffset(), m.detailOffset+1)
 			return
 		case ",":
@@ -767,9 +767,9 @@ func (m *boardPanelModel) handleKey(key string) {
 		m.reload()
 		m.pendingCmd = remFetchCmd()
 		m.setStatus("reloaded", 1200*time.Millisecond)
-	case "u", "up":
+	case "u", "k", "up":
 		m.moveCursor(-1)
-	case "e", "down":
+	case "e", "j", "down":
 		m.moveCursor(1)
 	case ",":
 		m.moveCursor(-5)
@@ -822,9 +822,9 @@ func (m *boardPanelModel) handleKey(key string) {
 		m.searching = true
 		m.query = nil
 		m.searchCursor = 0
-	case "n", "left":
+	case "n", "h", "left":
 		m.focusDetail = false
-	case "i", "right":
+	case "i", "l", "right":
 		if m.currentItem() != nil {
 			m.focusDetail = true
 		}
@@ -1266,9 +1266,9 @@ func (m *boardPanelModel) renderFooter(styles paletteStyles, width int) string {
 	if m.searching {
 		pairs = [][2]string{{"type", "filter"}, {"enter", "keep"}, {"esc", "clear"}}
 	} else if m.focusDetail {
-		pairs = [][2]string{{"u/e", "scroll detail"}, {"n", "list"}, {"d", "done"}, {"/", "find"}, {"r", "reload"}, {"q", "back"}}
+		pairs = [][2]string{{"j/k", "scroll detail"}, {"h", "list"}, {"d", "done"}, {"/", "find"}, {"r", "reload"}, {"q", "back"}}
 	} else {
-		pairs = [][2]string{{"u/e", "move"}, {"ctrl+u/e", "half"}, {"U/E", "detail"}, {"t", "fold"}, {"d", "done"}, {"/", "find"}, {"r", "reload"}, {"q", "back"}}
+		pairs = [][2]string{{"j/k", "move"}, {"ctrl+u/e", "half"}, {"h/l", "detail"}, {"U/E", "detail"}, {"t", "fold"}, {"d", "done"}, {"/", "find"}, {"r", "reload"}, {"q", "back"}}
 	}
 	footer := pickRenderedShortcutFooter(width, renderSegments, pairs)
 	if status != "" {

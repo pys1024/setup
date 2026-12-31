@@ -35,18 +35,38 @@ setup_realpath() {
     fi
 }
 
+setup_nvm_default_version() {
+    local nvm_dir="${NVM_DIR:-$HOME/.nvm}" version=""
+    [[ -f "$nvm_dir/nvm.sh" ]] || return 1
+    version="$(NVM_DIR="$nvm_dir" /bin/bash -c 'source "$NVM_DIR/nvm.sh" --no-use >/dev/null 2>&1 || exit 1; nvm version default' 2>/dev/null || true)"
+    [[ -n "$version" && "$version" != "N/A" ]] || return 1
+    printf '%s' "$version"
+}
+
+setup_node_active_bin() {
+    local nvm_dir="${NVM_DIR:-$HOME/.nvm}" version=""
+    if [[ -n "${NVM_BIN:-}" && -x "${NVM_BIN%/}/node" && -x "${NVM_BIN%/}/npm" ]]; then
+        printf '%s' "${NVM_BIN%/}"
+        return 0
+    fi
+    version="$(setup_nvm_default_version)" || return 1
+    if [[ -x "$nvm_dir/versions/node/$version/bin/node" && -x "$nvm_dir/versions/node/$version/bin/npm" ]]; then
+        printf '%s' "$nvm_dir/versions/node/$version/bin"
+        return 0
+    fi
+    return 1
+}
+
 setup_activate_toolchains() {
-    local dir nodebin
+    local dir nodebin=""
     for dir in "$HOME/.local/bin" "$HOME/.cargo/bin" "$HOME/.local/go/bin" "$HOME/go/bin"; do
         if [[ -d "$dir" ]]; then
             case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
         fi
     done
-    for nodebin in "$HOME"/.nvm/versions/node/*/bin; do
-        if [[ -x "$nodebin/node" && -x "$nodebin/npm" ]]; then
-            case ":$PATH:" in *":$nodebin:"*) ;; *) PATH="$nodebin:$PATH" ;; esac
-        fi
-    done
+    if nodebin="$(setup_node_active_bin)"; then
+        case ":$PATH:" in *":$nodebin:"*) ;; *) PATH="$nodebin:$PATH" ;; esac
+    fi
     export PATH
 }
 

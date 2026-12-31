@@ -39,7 +39,7 @@ func newStatusRightPanelModel() *statusRightPanelModel {
 func (m *statusRightPanelModel) reload() {
 	entries := make([]statusRightPanelEntry, 0, len(statusRightModules()))
 	for _, module := range statusRightModules() {
-		available := true
+		available := statusRightModuleAvailable(module)
 		indented := false
 		entries = append(entries, statusRightPanelEntry{
 			Module:    module,
@@ -53,6 +53,14 @@ func (m *statusRightPanelModel) reload() {
 	m.entries = entries
 	m.selected = clampInt(m.selected, 0, maxInt(0, len(m.entries)-1))
 	m.offset = clampInt(m.offset, 0, maxInt(0, len(m.entries)-1))
+}
+
+func statusRightModuleAvailable(module string) bool {
+	if module == statusRightModuleBattery {
+		_, _, ok := loadBatteryStatus()
+		return ok
+	}
+	return true
 }
 
 func capitalizeStatusRightDescription(value string) string {
@@ -82,9 +90,9 @@ func (m *statusRightPanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "esc":
 			m.requestBack = true
-		case "ctrl+u", "alt+u", "up", "u":
+		case "ctrl+u", "alt+u", "up", "u", "k":
 			m.selected = clampInt(m.selected-1, 0, maxInt(0, len(m.entries)-1))
-		case "ctrl+e", "alt+e", "down", "e":
+		case "ctrl+e", "alt+e", "down", "e", "j":
 			m.selected = clampInt(m.selected+1, 0, maxInt(0, len(m.entries)-1))
 		case ",":
 			m.selected = clampInt(m.selected-5, 0, maxInt(0, len(m.entries)-1))
@@ -103,7 +111,7 @@ func (m *statusRightPanelModel) toggleSelected() {
 		return
 	}
 	if !entry.Available {
-		m.setStatus("Enable Todos first", 1500*time.Millisecond)
+		m.setStatus(fmt.Sprintf("%s is not available on this host", entry.Title), 1500*time.Millisecond)
 		return
 	}
 	if err := togglePaletteStatusRightModule(entry.Module); err != nil {
@@ -165,6 +173,7 @@ func (m *statusRightPanelModel) render(styles paletteStyles, width, height int) 
 			badgeLabel = "ON"
 		}
 		if !entry.Available {
+			badgeLabel = "N/A"
 			titleStyle = titleStyle.Foreground(lipgloss.Color("245"))
 			metaStyle = metaStyle.Foreground(lipgloss.Color("242"))
 			detailStyle = detailStyle.Foreground(lipgloss.Color("242"))
@@ -227,7 +236,7 @@ func (m *statusRightPanelModel) render(styles paletteStyles, width, height int) 
 
 func statusRightVisibilityText(enabled, available bool) string {
 	if !available {
-		return "Disabled until Todos is enabled"
+		return "Not available on this host"
 	}
 	if enabled {
 		return "Visible in the tmux bottom-right status"
@@ -237,6 +246,9 @@ func statusRightVisibilityText(enabled, available bool) string {
 
 func statusRightOrderHint(module string, enabled, available bool) string {
 	prefix := "Order slot: " + statusRightModuleLabel(module)
+	if !available {
+		return prefix + " stays reserved for hosts with this hardware"
+	}
 	if enabled {
 		return prefix + " follows the fixed module order"
 	}
@@ -246,12 +258,12 @@ func statusRightOrderHint(module string, enabled, available bool) string {
 func (m *statusRightPanelModel) layoutSummary() string {
 	labels := make([]string, 0, len(m.entries))
 	for _, entry := range m.entries {
-		if entry.Enabled {
+		if entry.Enabled && entry.Available {
 			labels = append(labels, entry.Title)
 		}
 	}
 	if len(labels) == 0 {
-		return "nothing enabled"
+		return "nothing visible on this host"
 	}
 	return strings.Join(labels, "  ->  ")
 }
@@ -269,8 +281,8 @@ func (m *statusRightPanelModel) renderFooter(styles paletteStyles, width int) st
 		)
 	} else {
 		footer = pickRenderedShortcutFooter(width, renderSegments,
-			[][2]string{{"u/e", "move"}, {"Enter", "toggle"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "toggle"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "toggle"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "toggle"}, {footerHintToggleKey, "more"}},
 			[][2]string{{"Esc", "back"}, {footerHintToggleKey, "more"}},
 		)
 	}

@@ -101,8 +101,8 @@
 
 | 键 | 行为 |
 |---|---|
-| `n` / `i` | 左 / 右 |
-| `u` / `e` | 上 / 下 |
+| `h` / `l`（兼容 `n` / `i`） | 左 / 右 |
+| `k` / `j`（兼容 `u` / `e`） | 上 / 下 |
 | `Enter` | 编辑 / 打开 / 执行 |
 | `Esc` | 取消 / 返回 |
 | `a` | 添加 todo |
@@ -117,8 +117,9 @@
 
 | 键 | 动作 |
 |---|---|
-| `Ctrl-U` / `Ctrl-E` | 列表移动 |
-| `Ctrl-N` / `Ctrl-I` | 过滤 |
+| `h` / `j` / `k` / `l` | 无文本输入的面板内移动（兼容旧 `n` / `u` / `e` / `i` 与方向键） |
+| `Alt-J` / `Alt-K` | 带过滤输入框的列表（主 palette、Agent Actions、Snippets、Goal picker 等）上下移动 |
+| `Ctrl-N` / `Ctrl-I` 或方向键 | 过滤输入框光标移动 |
 | `Enter` | 运行选中命令 |
 | `Esc` | 关闭 palette |
 | `?` | 更多快捷键 |
@@ -142,12 +143,12 @@ agent palette --mode board
 
 | 键 | 动作 |
 |---|---|
-| `u` / `e`（`,/.` ±5） | 上下移动 |
-| `Alt-U` / `Alt-E` | 同级重排 |
-| `n` / `left` | 跳到父 goal / 折叠到父级 |
-| `right` / `>` | 展开/折叠选中 thread/draft 的 todos |
+| `j` / `k`（兼容 `u` / `e`；`,/.` ±5） | 上下移动 |
+| `Alt-J` / `Alt-K`（兼容 `Alt-U` / `Alt-E`） | 同级重排 |
+| `h` / `left`（兼容 `n`） | 跳到父 goal / 折叠到父级 |
+| `l` / `right` / `>` | 展开/折叠选中 thread/draft 的 todos |
 | `Enter` | goal 展开/折叠；bound thread 跳到 window；planned thread 绑定当前 window；draft/todo 跳到对应 window |
-| `l` | 切换 assigned/unassigned 过滤 |
+| `f` | 切换 assigned/unassigned 过滤 |
 | `r` / `R` | 重命名选中项 / 重命名当前窗口 thread |
 | `g` | 设置 goal（fuzzy picker） |
 | `b` | 设置 blocker |
@@ -172,14 +173,14 @@ agent palette --mode board
 
 | 键 | 动作 |
 |---|---|
-| `u` / `e` | 上下移动 |
+| `j` / `k`（兼容 `u` / `e`） | 上下移动 |
 | `Ctrl-U` / `Ctrl-E` | 重排 todo |
-| `n` | 回到上一次的 window pane |
-| `i` | 移到 `GLOBAL` pane |
+| `h`（兼容 `n`） | 回到上一次的 window pane |
+| `l`（兼容 `i`） | 移到 `GLOBAL` pane |
 | `Tab` / `Shift-Tab` | 在 `WINDOW` 与 `ALL WINDOWS` 间切换 |
 | `Space` | 切换完成 |
 | `a` / `Alt-A` | 添加 todo（当前 scope） |
-| `k` | 添加并插到顶部 |
+| `K` | 添加并插到顶部 |
 | `E` | 编辑 |
 | `y` | 复制标题 |
 | `d` / `x` | 删除（确认） |
@@ -192,6 +193,36 @@ agent palette --mode board
 
 > 当前没有 `agent todos add` CLI；添加/编辑/删除通过 palette 完成。`agent todos`
 > 仅用于列出（`--window/--global/--all/--open/--json`）。
+
+### Activity Monitor（palette 内 `Alt-W` / 搜索 `activity`）
+
+| 键 | 动作 |
+|---|---|
+| `j` / `k`（兼容 `u` / `e`；`,/.` ±5） | 上下移动进程 |
+| `h` / `l`（兼容 `n` / `i`） | 切换排序字段 |
+| `c` / `m` / `J` / `K` / `o` / `t` / `f` | 按 CPU / MEM / DOWN / UP / PORTS / LOCATION / PROCESS 排序 |
+| `r` | 反转排序方向 |
+| `a` | 切换 all / 仅 tmux 进程 |
+| `p` | 固定选中进程（follow item） |
+| `Enter` / `g` | 跳到对应 tmux window/pane |
+| `y` | 复制字段 |
+| `d` / `D` | 确认后结束进程（SIGTERM） |
+| `Esc` | 返回 palette |
+| `Alt-S` | 关闭 palette |
+
+> Linux 依赖 `procps`（`ps`）与 `iproute2`（`ss`）；`--mode activity` 可直接启动。
+
+### Bottom-right Status（palette 内搜索 `status` / `bottom-right`）
+
+| 键 | 动作 |
+|---|---|
+| `j` / `k`（兼容 `u` / `e`；`,`/`.` ±5） | 上下移动模块 |
+| `Enter` / `Space` | 切换选中模块 ON/OFF（写入 `agent-config.json` 并刷新 tmux） |
+| `Esc` | 返回 palette |
+| `Alt-S` | 关闭 palette |
+
+> 仅 `agent` / `agent+work` tmux 状态栏模式使用这些模块；`Alt-S` 是关闭 palette，
+> 不是打开该面板；无对应硬件（如无电池的主机上的 `battery`）的面板行显示 `N/A`。
 
 ## OpenCode（`cli.json`）
 

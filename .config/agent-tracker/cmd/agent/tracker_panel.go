@@ -153,10 +153,10 @@ func (m *trackerPanelModel) updateNormal(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch key {
-	case "u", "up", "ctrl+u":
+	case "u", "k", "up", "ctrl+u":
 		m.moveSelection(-1)
 		return m, nil
-	case "e", "down", "ctrl+e":
+	case "e", "j", "down", "ctrl+e":
 		m.moveSelection(1)
 		return m, nil
 	case ",":
@@ -321,7 +321,7 @@ func (m *trackerPanelModel) renderTaskDetailSection(styles paletteStyles, width,
 
 func (m *trackerPanelModel) renderHelp(styles paletteStyles, width, height int) string {
 	lines := []string{
-		"u and e move through tasks. enter opens the highlighted tmux pane.",
+		"j and k (or u/e) move through tasks. enter opens the highlighted tmux pane.",
 		"c settles a task. shift-d deletes it. esc returns to the command palette.",
 	}
 	styled := make([]string, 0, len(lines))
@@ -343,8 +343,8 @@ func (m *trackerPanelModel) renderFooter(styles paletteStyles, width int) string
 		)
 	} else {
 		footer = pickRenderedShortcutFooter(width, renderSegments,
-			[][2]string{{"u/e", "move"}, {"Enter", "open"}, {"c", "settle"}, {"Shift-D", "delete"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"Enter", "open"}, {"c", "settle"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "open"}, {"c", "settle"}, {"Shift-D", "delete"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"Enter", "open"}, {"c", "settle"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
 			[][2]string{{"Esc", "back"}, {footerHintToggleKey, "more"}},
 		)
 	}

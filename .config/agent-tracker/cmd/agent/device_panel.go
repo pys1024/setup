@@ -79,9 +79,9 @@ func (m *devicePanelModel) updateList(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc":
 		m.requestBack = true
-	case "ctrl+u", "alt+u", "up", "u":
+	case "ctrl+u", "alt+u", "up", "u", "k":
 		m.selected = clampInt(m.selected-1, 0, len(m.devices)-1)
-	case "ctrl+e", "alt+e", "down", "e":
+	case "ctrl+e", "alt+e", "down", "e", "j":
 		m.selected = clampInt(m.selected+1, 0, len(m.devices)-1)
 	case ",":
 		m.selected = clampInt(m.selected-5, 0, len(m.devices)-1)
@@ -266,8 +266,8 @@ func (m *devicePanelModel) renderFooter(styles paletteStyles, width int) string 
 		)
 	} else {
 		footer = pickRenderedShortcutFooter(width, renderSegments,
-			[][2]string{{"u/e", "move"}, {"a", "add"}, {"d", "remove"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
-			[][2]string{{"u/e", "move"}, {"a", "add"}, {"d", "remove"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"a", "add"}, {"d", "remove"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			[][2]string{{"j/k", "move"}, {"a", "add"}, {"d", "remove"}, {footerHintToggleKey, "more"}},
 			[][2]string{{"Esc", "back"}, {footerHintToggleKey, "more"}},
 		)
 	}

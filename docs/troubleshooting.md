@@ -109,8 +109,59 @@ goal 时回退到 thread/draft 名称；只有当前窗口完全没有 thread/dr
 5. `agent` work 状态为空：`agent start` 注册表里没有当前窗口的 agent 记录；
    普通窗口正常为空；
 6. `agent` 模式的 right-status 不显示 goals/todos/tracker 任务摘要：它只显示
-   `agent-config.json` 的 `status_right` 模块（host/jobs/scratch）；tracker
-   任务看 session/window 图标或 palette Tracker，goals/todos 看 `*+work` 行。
+   `agent-config.json` 的 `status_right` 模块（Linux 已支持 CPU/network/IP/RAM/
+   memory 与 load/disk/battery/uptime，另有 host/jobs/scratch）；tracker 任务看
+   session/window 图标或 palette Tracker，goals/todos 看 `*+work` 行。
+
+### status-right 的 CPU/网络/内存/系统模块为空
+
+- 确认 tmux 模式是 `agent` 或 `agent+work`：
+  `~/.setup/tmux/tmux-status/right-status.sh status`；
+- 用 `M-s` → `Bottom-right Status` 打开对应模块，或检查
+  `~/.config/agent-tracker/agent-config.json` 的 `status_right`（缺省键默认开启）；
+- Linux CPU 首次调用只建立 `/proc/stat` 基线，下一次刷新（≥250ms）才显示；
+- Linux 内存缓存在 `/tmp/tmux-mem-usage.json`，每 15 秒由内置采集刷新；确认
+  `tmux list-panes` 与 `ps` 可用；`ram` 直接读取 `/proc/meminfo`；
+- `ip` 取默认路由接口的 IPv4；无默认路由时回退首个非回环物理接口，无地址时隐藏；
+- `battery` 在无电池硬件的机器上自动隐藏；`disk` 默认检查 `/`，可用
+  `MONITORED_DISK` 指定挂载点；`load`/`uptime` 读取 `/proc/loadavg` 与
+  `/proc/uptime`；
+- 手动验证：
+  ```bash
+  ~/.config/agent-tracker/bin/agent tmux right-status 200 black dev 0 %0 @0
+  cat /tmp/tmux-mem-usage.json 2>/dev/null
+  ```
+
+### 浏览器控制 / 剪贴板 / LLM quotas 在 Linux 不可用
+
+- `agent browser`：`npx playwright install chromium` 或安装系统 Chromium/Chrome；
+  Linux 使用 CDP 控制标签，需可用的图形显示环境；
+- 剪贴板：Linux 需要 `xclip`/`xsel`（X11）或 `wl-clipboard`（Wayland）；检查
+  `DISPLAY`/`WAYLAND_DISPLAY`，`agent clip pull/push` 的远端主机需有
+  `pbpaste`/`pbcopy`；
+- LLM quotas：在环境中导出 `ZAI_API_KEY`/`CLIPROXY_MANAGEMENT_KEY`，或写入
+  `~/.config/setup/secrets.env`（格式 `KEY=value`）；macOS 才回退 Keychain；
+- OpenCode session 查询需要 `sqlite3` CLI（apt 清单已包含，可 `./setup.sh --only system`）。
+
+### Activity Monitor 打开后停在 Loading / 内存或网络为空
+
+Linux 下 Activity Monitor 使用 `procps` 的 `ps` 和 `iproute2` 的 `ss`：
+
+```bash
+command -v ps ss tmux
+ss -tinp | head            # 每进程 TCP 字节计数
+ss -lntup | head           # 监听端口及 PID
+~/.config/agent-tracker/bin/agent palette --mode activity
+```
+
+- 确认二进制已重新构建：`cd ~/.config/agent-tracker && ./install.sh`；
+- 重新运行 provisioning 可补齐 `iproute2`：`./setup.sh --only system`；
+- 底部若显示 `network data unavailable` / `port data unavailable`，检查 `ss` 是否可执行
+  以及当前用户是否能读取目标进程的 socket 信息（其他用户进程通常需要 root）；
+- 底部若显示 `Window too small`，扩大终端或 tmux popup（面板至少约 72 列 ×
+  14 行）；
+- 面板内按 `a` 可切换 all / 仅 tmux 进程；按 `j`/`k` 按网络上下行排序，按 `o` 按端口
+  排序。
 
 ### 幽灵任务 / 旧任务残留
 
@@ -480,6 +531,13 @@ cat /etc/proxychains4.conf
   `./setup.sh --only mirrors --dry-run` 查看计划，再 `./setup.sh --only mirrors` 应用；
   `env.sh` 生成的 `RUSTUP_DIST_SERVER`/`GOPROXY`/`HOMEBREW_*` 需新开 shell 或
   `source ~/.config/setup/env.sh` 才能在当前 shell 生效；
+- **nvm 升级 Node 后 opencode/codex/ccusage 找不到**：`nvm install --lts` 会切换默认
+  版本，而 npm 全局包装在旧版本目录下；`./setup.sh --update` 现会在版本变化后自动执行
+  `nvm reinstall-packages <旧默认版本>` 迁移全局 npm 包。若已被旧流程切到新版本导致工具
+  缺失，查看 `nvm ls` 找到旧版本后执行 `nvm reinstall-packages <旧版本>`，或用
+  `./setup.sh --only agent-cli` 仅补装可选 CLI；`setup.sh --check` 与脚本 PATH 仅激活
+  当前 `NVM_BIN` 或 default alias 对应版本，不再把 `~/.nvm/versions/node/*/bin` 全部
+  加入 PATH，因此不会再把旧版本里的 `opencode` 等误报为可用；
 - **WSL 误判 Windows 工具已安装（codex/opencode/npm 等）**：WSL PATH 通常包含 Windows
   挂载目录 `/mnt/<drive>/...`，其中 Windows npm 等可能生成无扩展名 shim；脚本检测命令时
   已跳过 Windows 挂载路径和 `.exe`/`.cmd`/`.bat`/`.com`/`.ps1`，只认 WSL/Linux 原生

@@ -59,16 +59,16 @@ func clipboardSyncPull(host string) (string, error) {
 	if len(strings.TrimSpace(string(remote))) == 0 {
 		return "", fmt.Errorf("%s clipboard is empty; local clipboard left untouched", host)
 	}
-	if err := pipeToPbcopy(remote); err != nil {
+	if err := writeSystemClipboard(remote); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("pulled %s from %s", clipboardSizeLabel(len(remote)), host), nil
 }
 
 func clipboardSyncPush(host string) (string, error) {
-	local, err := exec.Command("pbpaste").Output()
+	local, err := readSystemClipboard()
 	if err != nil {
-		return "", fmt.Errorf("pbpaste: %w", err)
+		return "", err
 	}
 	if len(strings.TrimSpace(string(local))) == 0 {
 		return "", fmt.Errorf("local clipboard is empty; %s clipboard left untouched", host)
@@ -89,12 +89,6 @@ func clipboardSyncPush(host string) (string, error) {
 		return "", fmt.Errorf("ssh %s pbcopy: %w%s", host, err, stderrHint(err))
 	}
 	return fmt.Sprintf("pushed %s to %s", clipboardSizeLabel(len(local)), host), nil
-}
-
-func pipeToPbcopy(data []byte) error {
-	clip := exec.Command("pbcopy")
-	clip.Stdin = strings.NewReader(string(data))
-	return clip.Run()
 }
 
 func clipboardSizeLabel(n int) string {

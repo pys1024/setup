@@ -172,6 +172,9 @@ func processCommand(pid string) string {
 }
 
 func processCWD(pid string) string {
+	if target, err := os.Readlink("/proc/" + pid + "/cwd"); err == nil && strings.TrimSpace(target) != "" {
+		return target
+	}
 	out, err := exec.Command("lsof", "-a", "-d", "cwd", "-p", pid).Output()
 	if err != nil {
 		return ""
@@ -225,7 +228,7 @@ func restartFlutterServer(workspaceRoot, paneID, device, logfile string) string 
 	runCmd := gatedWorkspaceCommand(
 		workspaceRoot,
 		bootstrapRepoReadyPath(workspaceRoot),
-		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/zsh}", shellQuote(workspaceRoot), shellQuote(device)),
+		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/bash}", shellQuote(workspaceRoot), shellQuote(device)),
 	)
 	if err := runTmux("respawn-pane", "-k", "-t", paneID, runCmd); err != nil {
 		return fmt.Sprintf("Failed to restart server: %v", err)

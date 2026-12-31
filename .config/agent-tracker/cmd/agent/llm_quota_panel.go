@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -252,9 +253,9 @@ func (m *llmQuotaPanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "r":
 			return m, m.requestRefreshCmd(true)
-		case "up", "u":
+		case "up", "u", "k":
 			m.moveCursor(-1)
-		case "down", "e":
+		case "down", "e", "j":
 			m.moveCursor(1)
 		case "ctrl+e":
 			return m, m.moveAccountCmd(1)
@@ -705,7 +706,7 @@ func renderQuotaBar(remaining float64, width int) string {
 
 func (m *llmQuotaPanelModel) renderFooter(styles paletteStyles, width int) string {
 	pairs := [][2]string{
-		{"u/e", "select"},
+		{"j/k", "select"},
 		{"⌃u/⌃e", "order"},
 		{"⏎", "strategy"},
 		{"d", "on/off"},
@@ -1509,12 +1510,17 @@ func loadSecret(envName, service, account string) (string, error) {
 	if key := strings.TrimSpace(os.Getenv(envName)); key != "" {
 		return key, nil
 	}
-	cmd := exec.Command("security", "find-generic-password", "-s", service, "-a", account, "-w")
-	output, err := cmd.Output()
-	if err != nil || strings.TrimSpace(string(output)) == "" {
-		return "", fmt.Errorf("secret %s is unavailable", envName)
+	if key := loadSecretFromFiles(envName); key != "" {
+		return key, nil
 	}
-	return strings.TrimSpace(string(output)), nil
+	if runtime.GOOS == "darwin" {
+		cmd := exec.Command("security", "find-generic-password", "-s", service, "-a", account, "-w")
+		output, err := cmd.Output()
+		if err == nil && strings.TrimSpace(string(output)) != "" {
+			return strings.TrimSpace(string(output)), nil
+		}
+	}
+	return "", fmt.Errorf("secret %s is unavailable (set %s in the environment or ~/.config/setup/secrets.env)", envName, envName)
 }
 
 func cliproxyManagementJSON(client *http.Client, key, method, url string, input any, output any) error {

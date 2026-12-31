@@ -61,14 +61,14 @@ func (m *deviceSwitchPanelModel) handleKey(key string) {
 		m.setStatus("Type or select a device", 1500*time.Millisecond)
 		return
 	}
-	if key == "ctrl+u" || key == "alt+u" || key == "up" {
+	if key == "ctrl+u" || key == "alt+u" || key == "alt+k" || key == "up" {
 		items := m.filteredItems()
 		if len(items) > 0 {
 			m.selected = clampInt(m.selected-1, 0, len(items)-1)
 		}
 		return
 	}
-	if key == "ctrl+e" || key == "alt+e" || key == "down" {
+	if key == "ctrl+e" || key == "alt+e" || key == "alt+j" || key == "down" {
 		items := m.filteredItems()
 		if len(items) > 0 {
 			next := m.selected + 1
@@ -207,7 +207,7 @@ func (m *deviceSwitchPanelModel) renderFooter(styles paletteStyles, width int) s
 		return renderShortcutPairs(func(v string) string { return styles.shortcutKey.Render(v) }, func(v string) string { return styles.shortcutText.Render(v) }, "   ", pairs)
 	}
 	footer := pickRenderedShortcutFooter(width, renderSegments,
-		[][2]string{{"Enter", "select"}, {"u/e", "move"}, {"Esc", "back"}},
+		[][2]string{{"Enter", "select"}, {"Alt-J/K", "move"}, {"Esc", "back"}},
 	)
 	if status != "" {
 		statusText := styles.statusBad.Render(truncate(status, maxInt(12, minInt(24, width/3))))

@@ -71,10 +71,10 @@ func (p *actionListPanel) handleKey(key string) (*paletteAction, bool) {
 		}
 	}
 	switch key {
-	case "ctrl+u", "alt+u", "up":
+	case "ctrl+u", "alt+u", "alt+k", "up":
 		p.navigate(-1)
 		return nil, true
-	case "ctrl+e", "alt+e", "down":
+	case "ctrl+e", "alt+e", "alt+j", "down":
 		p.navigate(1)
 		return nil, true
 	case "ctrl+n", "left":

@@ -529,13 +529,13 @@ func (m *memoryPanelModel) handleKey(key string) {
 		m.setStatus("reloaded", 1200*time.Millisecond)
 		return
 	}
-	if key == "u" || key == "up" {
+	if key == "u" || key == "k" || key == "up" {
 		if m.contentOffset > 0 {
 			m.contentOffset--
 		}
 		return
 	}
-	if key == "e" || key == "down" {
+	if key == "e" || key == "j" || key == "down" {
 		if m.contentOffset < m.maxContentOffset() {
 			m.contentOffset++
 		}
@@ -769,7 +769,7 @@ func (m *memoryPanelModel) renderFooter(styles paletteStyles, width int) string 
 	renderSegments := func(pairs [][2]string) string {
 		return renderShortcutPairs(func(v string) string { return styles.shortcutKey.Render(v) }, func(v string) string { return styles.shortcutText.Render(v) }, "   ", pairs)
 	}
-	shortcuts := [][2]string{{"t", "toggle"}, {"a", "all global"}, {"u/e", "scroll"}, {"r", "reload"}, {"q/Esc", "back"}}
+	shortcuts := [][2]string{{"t", "toggle"}, {"a", "all global"}, {"j/k", "scroll"}, {"r", "reload"}, {"q/Esc", "back"}}
 	if m.hasRepo {
 		shortcuts = append(shortcuts[:2], append([][2]string{{"p", "all proj"}}, shortcuts[2:]...)...)
 	}

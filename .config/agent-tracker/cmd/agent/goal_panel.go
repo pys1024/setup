@@ -267,25 +267,23 @@ func (m *goalPanelModel) updateList(key string) (tea.Model, tea.Cmd) {
 	case "?":
 		m.mode = goalModeHelp
 		return m, nil
-	case "u", "up":
+	case "u", "k", "up":
 		m.moveCursor(-1)
-	case "e", "down":
+	case "e", "j", "down":
 		m.moveCursor(1)
 	case ",":
 		m.moveCursor(-5)
 	case ".":
 		m.moveCursor(5)
-	case "alt+u":
+	case "alt+u", "alt+k":
 		return m.moveSibling(-1)
-	case "alt+e":
+	case "alt+e", "alt+j":
 		return m.moveSibling(1)
-	case "n":
+	case "n", "h", "left", "<":
 		m.jumpToParent()
-	case "right", ">", "enter":
+	case "right", ">", "l", "enter":
 		return m.handleEnterOrExpand(key)
-	case "left", "<":
-		m.jumpToParent()
-	case "l":
+	case "f":
 		m.showAssignedOnly = !m.showAssignedOnly
 		m.setStatus(toggleViewLabel(m.showAssignedOnly))
 	case "r":
@@ -1032,11 +1030,11 @@ func (m *goalPanelModel) updatePicker(key string) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.mode = goalModeList
 		return m, nil
-	case "u", "up":
+	case "alt+k", "up":
 		if len(items) > 0 {
 			m.pickerCursor = clampInt(m.pickerCursor-1, 0, len(items)-1)
 		}
-	case "e", "down":
+	case "alt+j", "down":
 		if len(items) > 0 {
 			m.pickerCursor = clampInt(m.pickerCursor+1, 0, len(items)-1)
 		}
@@ -1142,7 +1140,7 @@ func (m *goalPanelModel) updatePromoteGoal(key string) (tea.Model, tea.Cmd) {
 		m.mode = goalModeList
 		m.cursor = m.promoteCursor
 		return m, nil
-	case "u", "up":
+	case "u", "k", "up":
 		if m.promoteNoGoal {
 			if numGoals > 0 {
 				m.cursor = indices[numGoals-1]
@@ -1154,7 +1152,7 @@ func (m *goalPanelModel) updatePromoteGoal(key string) (tea.Model, tea.Cmd) {
 				m.cursor = indices[cur-1]
 			}
 		}
-	case "e", "down":
+	case "e", "j", "down":
 		if m.promoteNoGoal {
 			// stay at no goal
 		} else {
@@ -1316,11 +1314,11 @@ func (m *goalPanelModel) updateMove(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "enter", "m":
 		return m.commitMove()
-	case "u", "up":
+	case "u", "k", "up":
 		m.moveGhost = m.clampGoalGhost(m.moveGhostUp(), -1)
-	case "e", "down":
+	case "e", "j", "down":
 		m.moveGhost = m.clampGoalGhost(m.moveGhostDown(), +1)
-	case "n":
+	case "n", "h":
 		if m.moveGhost.Depth > 0 {
 			m.moveGhost = ghostState{ThreadID: m.moveGhost.ThreadID, GoalID: m.moveGhost.GoalID, IsGoal: m.moveGhost.IsGoal, Pos: m.moveGhost.Pos, Depth: m.moveGhost.Depth - 1, IsDraft: m.moveGhost.IsDraft}
 		}
@@ -2445,7 +2443,7 @@ func (m *goalPanelModel) renderFooter(styles paletteStyles, width int) string {
 	if m.mode == goalModePromoteGoal {
 		draftName := truncate(firstLine(string(m.promoteName)), 30)
 		draftTag := styles.selectedLabel.Render("◇ " + draftName)
-		hints := [][2]string{{"u/e", "move"}, {"a", "new goal"}, {"Enter", "promote"}, {"Esc", "cancel"}}
+		hints := [][2]string{{"j/k", "move"}, {"a", "new goal"}, {"Enter", "promote"}, {"Esc", "cancel"}}
 		hintStr := pickRenderedShortcutFooter(width-lipgloss.Width(draftTag)-4, renderSegments, hints, hints)
 		return draftTag + "  " + hintStr
 	}
@@ -2467,22 +2465,22 @@ func (m *goalPanelModel) renderFooter(styles paletteStyles, width int) string {
 		}
 	}
 
-	base := [][2]string{{"u/e", "move"}, {"t", "thread"}, {"a", "goal"}, {"Enter", enterLabel}, {"Esc", "back"}}
+	base := [][2]string{{"j/k", "move"}, {"t", "thread"}, {"a", "goal"}, {"Enter", enterLabel}, {"Esc", "back"}}
 	var full [][2]string
 	if n != nil {
 		switch n.Kind {
 		case nodeGoal:
-			full = [][2]string{{"u/e", "move"}, {"Alt-U/E", "reorder"}, {"t", "thread"}, {"T", "top"}, {"a", "sub-goal"}, {"A", "top goal"}, {"r", "rename"}, {"R", "edit"}, {"Enter", enterLabel}, {"D", "delete"}, {"m", "move"}, {"o", "more"}, {"Esc", "back"}}
+			full = [][2]string{{"j/k", "move"}, {"Alt-J/K", "reorder"}, {"t", "thread"}, {"T", "top"}, {"a", "sub-goal"}, {"A", "top goal"}, {"r", "rename"}, {"R", "edit"}, {"Enter", enterLabel}, {"D", "delete"}, {"m", "move"}, {"o", "more"}, {"Esc", "back"}}
 		case nodeThread:
 			dLabel := "done"
 			if strings.TrimSpace(n.Thread.WindowID) == "" {
 				dLabel = "delete"
 			}
-			full = [][2]string{{"u/e", "move"}, {"Alt-U/E", "reorder"}, {"t", "thread"}, {"a", "goal"}, {"r", "rename"}, {"R", "edit"}, {"g", "goal"}, {"m", "move"}, {"Enter", enterLabel}, {"D", dLabel}, {"o", "more"}, {"Esc", "back"}}
+			full = [][2]string{{"j/k", "move"}, {"Alt-J/K", "reorder"}, {"t", "thread"}, {"a", "goal"}, {"r", "rename"}, {"R", "edit"}, {"g", "goal"}, {"m", "move"}, {"Enter", enterLabel}, {"D", dLabel}, {"o", "more"}, {"Esc", "back"}}
 		case nodeDraft:
-			full = [][2]string{{"u/e", "move"}, {"a", "goal"}, {"m", "move"}, {"p", "promote"}, {"Enter", enterLabel}, {"o", "more"}, {"Esc", "back"}}
+			full = [][2]string{{"j/k", "move"}, {"a", "goal"}, {"m", "move"}, {"p", "promote"}, {"Enter", enterLabel}, {"o", "more"}, {"Esc", "back"}}
 		case nodeTodo:
-			full = [][2]string{{"u/e", "move"}, {"Enter", enterLabel}, {"D", "del"}, {"Esc", "back"}}
+			full = [][2]string{{"j/k", "move"}, {"Enter", enterLabel}, {"D", "del"}, {"Esc", "back"}}
 		default:
 			full = base
 		}
@@ -2552,7 +2550,7 @@ func (m *goalPanelModel) renderPicker(styles paletteStyles, width, height int) s
 		"",
 		body,
 		"",
-		styles.modalHint.Render("u/e to move · type to filter · Enter to select · Esc to cancel"),
+		styles.modalHint.Render("Alt-J/K to move · type to filter · Enter to select · Esc to cancel"),
 	)
 	return lipgloss.NewStyle().Width(width).Height(height).Padding(0, 1).Render(view)
 }
@@ -2595,12 +2593,12 @@ func (m *goalPanelModel) renderConfirmDone(styles paletteStyles, width, height i
 
 func (m *goalPanelModel) renderHelp(styles paletteStyles, width, height int) string {
 	lines := []string{
-		"u/e move through the list. n/left jumps to the parent goal.",
+		"j/k (or u/e) moves through the list. h or left jumps to the parent goal; l or right expands a thread/draft.",
 		"→ or > expands a thread/draft to show its todos. Enter opens its window, binds a planned thread, or expands a goal.",
-		"r/R rename. g sets the goal. b sets a blocker. Alt-U/E reorders the item among its siblings (no nesting). m enters move mode (u/e to reposition, Enter to commit).",
+		"r/R rename. g sets the goal. b sets a blocker. Alt-J/K (or Alt-U/E) reorders the item among its siblings (no nesting). m enters move mode (j/k to reposition, Enter to commit).",
 		"p promotes a draft (pick a goal; a creates a new goal). t/T adds a thread. a/A adds a contextual item or top-level goal.",
 		"D deletes a goal (cascade) / toggles a bound thread done / deletes a planned thread. d/x deletes a todo. c/Space toggles a todo or expands.",
-		"l toggles the assigned/unassigned view. y copies the title. o opens all actions. Esc returns to the palette.",
+		"f toggles the assigned/unassigned view. y copies the title. o opens all actions. Esc returns to the palette.",
 	}
 	styled := make([]string, 0, len(lines))
 	for _, line := range lines {

@@ -95,8 +95,9 @@ systemd 服务等）统一经 `run_root` 执行。正常交互运行时 `setup.s
 ### 2.3 provider 分工（避免 apt/brew 重复冲突）
 
 - **apt（系统基础/库/服务）**：编译依赖、aptitude、proxychains4、privoxy、
-  libnotify-bin、xclip/wl-clipboard、fontconfig、net-tools（`mnet` 需要的 `netstat`）、
-  OpenJDK、系统 Python/pip/venv/dev；
+  libnotify-bin、xclip/wl-clipboard、fontconfig、procps、iproute2（Activity Monitor
+  与端口检查需要的 `ss`）、net-tools（`mnet` 需要的 `netstat`）、sqlite3（OpenCode
+  session 查询）、OpenJDK、系统 Python/pip/venv/dev；
   安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身时用 apt-get）；更新模式
   默认 `aptitude update` + `aptitude -y safe-upgrade`；
 - **Linuxbrew（通用 CLI 首选）**：`tmux`、`vim`/`neovim`、`jq`、`fzf`、`lazygit`、
@@ -110,6 +111,9 @@ systemd 服务等）统一经 `run_root` 执行。正常交互运行时 `setup.s
   官方 release 二进制/缓存）；
 - **nvm**：Node.js/npm（默认 Node LTS；Ubuntu 18.04 因 glibc 2.27 默认 Node 16，
   可用 `SETUP_NODE_VERSION` 覆盖；节点下载/registry 使用 npmmirror；不使用 apt/brew node）；
+  `--update` 升级 Node 版本后会通过 `nvm reinstall-packages <旧版本>` 把旧默认版本的全局
+  npm 包迁移到新版本；`setup.sh`/`--check` 仅激活当前 nvm 活动版本（`NVM_BIN` 或 default
+  alias），不会把 `~/.nvm/versions/node/*/bin` 全部加入 PATH；
 - **rustup**：Rust（rsproxy；不使用 apt/brew rust）；Rust 子命令/无 brew fallback 才用 cargo；
 - **release/.deb**：Clash Verge Rev（仅 Ubuntu 桌面）、Ghostty（仅 Ubuntu 桌面）；
 - 同一工具只由一个 provider 管理；已有外部工具满足检测则跳过并报告实际 provider/path，

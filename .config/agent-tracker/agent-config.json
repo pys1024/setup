@@ -1,9 +1,9 @@
 {
   "keys": {
-    "move_left": "n",
-    "move_right": "i",
-    "move_up": "u",
-    "move_down": "e",
+    "move_left": "h",
+    "move_right": "l",
+    "move_up": "k",
+    "move_down": "j",
     "edit": "Enter",
     "cancel": "Escape",
     "add_todo": "a",
@@ -21,16 +21,15 @@
     "web-server"
   ],
   "status_right": {
-    "cpu": false,
-    "network": false,
+    "ip": false,
     "memory": false,
     "memory_totals": false,
     "window_memory": false,
     "session_memory": false,
-    "total_memory": false,
+    "uptime": false,
+    "scratch": true,
     "flash_moe": false,
-    "host": true,
-    "jobs": true,
-    "scratch": true
+    "host": false,
+    "jobs": true
   }
 }

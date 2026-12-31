@@ -161,7 +161,12 @@ agent <start|restore|list|destroy|close|init|config|setup|tmux|tracker|goal|todo
 - `start`/`restore`/`list`/`destroy`/`close`/`init`/`config`/`setup`/`feature`/
   `job`/`hot-reload`/`bootstrap`：worktree/agent 工作区、job/feature 管理；
   多数与个人 workflow 相关，非 setup 核心；
-- `browser`/`clip`：Chrome CDP/剪贴板同步，**偏 macOS**；
+- `browser`：Chrome/Chromium CDP 控制（Linux 查找 Playwright 缓存或 PATH 中的
+  Chrome/Chromium，或 `npx playwright install chromium`；macOS 查找 Chrome for
+  Testing；标签切换/截图在 Linux 使用 CDP 与原生 JPEG 压缩）；
+- `clip`：与远端 `dmini` 同步剪贴板，本地读写自动选择
+  `wl-copy/wl-paste`、`xclip`、`xsel`、`pbcopy/pbpaste`（Linux/macOS 均可用，远端命令
+  仍为 `pbpaste`/`pbcopy`）；
 - `tmux`：见下节；
 - `tracker`：`command`/`state`；
 - `goal`/`todos`：goal/thread/todo 管理；
@@ -207,8 +212,16 @@ agent <start|restore|list|destroy|close|init|config|setup|tmux|tracker|goal|todo
   的 focus 状态（无注册表时 no-op）；
 - `agent tmux palette --window ...`：tmux popup 版本（setup 的
   `open_agent_palette.sh` 直接调 `agent palette`）；
-- `agent tmux right-status` / `work-status`：可选状态栏命令；setup 当前使用
-  自定义 `right.sh`，`agent-config.json` 中 status_right 模块均为 false。
+- `agent tmux right-status` / `work-status`：可选状态栏命令，由 `agent`
+  / `agent+work` 模式调用；`right-status` 的模块与开关由 `agent-config.json` 的
+  `status_right` 控制。Linux 下 CPU 读取 `/proc/stat`（相邻采样差值），网络读取
+  `/proc/net/dev` 与 `/proc/net/route`，主 IP 取默认路由接口（缺失时回退首个非回环
+  物理接口）的 IPv4，系统 RAM 读取 `/proc/meminfo`，tmux 内存使用
+  `tmux list-panes` + `ps` 原生汇总写入 `/tmp/tmux-mem-usage.json`（无需
+  `mem_usage_cache.py`），load/disk/battery/uptime 读取 `/proc/loadavg`、`df -Pk`、
+  `/sys/class/power_supply`、`/proc/uptime`；macOS 仍使用
+  `top`/`netstat`/`route`/`sysctl`/`pmset`/`df`，RAM 使用 `hw.memsize`+`vm_stat`，
+  内存优先运行 `mem_usage_cache.py`（存在时）
 
 ## 5. OpenCode 集成
 
@@ -289,8 +302,8 @@ tmux 绑定：
 
 | key | 行为 |
 |---|---|
-| `n` / `i` | move_left / move_right |
-| `u` / `e` | move_up / move_down |
+| `h` / `l`（兼容 `n` / `i`） | move_left / move_right |
+| `k` / `j`（兼容 `u` / `e`） | move_up / move_down |
 | `Enter` | edit / 打开 |
 | `Esc` | cancel / back |
 | `a` | add_todo |
@@ -300,8 +313,9 @@ tmux 绑定：
 | `d` | delete_todo |
 | `?` | help |
 | `M-a` / `M-g` / `M-r` | focus AI / Git / Run pane |
-| `Ctrl-U` / `Ctrl-E` | 列表移动（界面底部提示） |
-| `Ctrl-N` / `Ctrl-I` | 过滤（界面提示） |
+| `Alt-J` / `Alt-K` | 带过滤输入框的列表移动（兼容 `Ctrl-U` / `Ctrl-E`、方向键） |
+| `Ctrl-N` / `Ctrl-I` | 过滤输入框光标移动（兼容方向键） |
+| `h` / `j` / `k` / `l` | 无文本输入面板内移动（兼容旧 `n` / `u` / `e` / `i`） |
 | `Enter` / `Esc` / `?` | 执行 / 关闭 / 更多 |
 
 > 不同面板（Goals/Move/Promote/More options）还有面板内快捷键，见下节；
@@ -321,8 +335,9 @@ tmux 绑定：
   可手动删；
 - tmux-resurrect 恢复后由 `restore_agent_tracker_mapping.py` 重新映射
   `window_id`（若使用 resurrect）；
-- Goals 视图：`u/e` 上下、`Alt-U/E` 同级重排、`n/left` 跳到父级、
-  `right/>` 展开 thread/draft todos、`Enter` 跳转/绑定 planned thread、
+- Goals 视图：`j/k`（或 `u/e`）上下、`Alt-J/K`（或 `Alt-U/E`）同级重排、
+  `h/left` 跳到父级、`l/right/>` 展开 thread/draft todos、`f` 切换
+  assigned/unassigned 过滤、`Enter` 跳转/绑定 planned thread、
   `p` promote draft、`t/T` 添加 thread、`a/A` 上下文/顶层添加、`r/R` 重命名、
   `g` 选 goal、`b` 设 blocker、`m` move mode、`o` 更多操作、`D` 删除/完成、
   `d/x` 删除 todo、`c/Space` 切换 todo/展开、`y` 复制、`?` 帮助、`Esc` 返回；
@@ -378,11 +393,11 @@ agent todos [--window <id>] [--global] [--all] [--open] [--json]
      要改名用 `$A goal rename-current --name "drag-drop"`。
 4. **创建 todos**：目前**没有** `agent todos add` CLI（`agent todos` 是只读
    列表）；在 tmux 中按 `M-t` 打开 Todos：
-   - `a` / `Alt-A` 添加，`k` 插入到顶部；输入标题后 Enter；
+   - `a` / `Alt-A` 添加，`K` 插入到顶部；输入标题后 Enter；
    - `Space` 切换完成；`E` 编辑；`d`/`x` 删除；`1/2/3` 设置优先级；
-   - `n/i` 在 window/global 列移动；`Tab` 切换窗口 pane；`N` 把 todo 传到
+   - `h/l`（或 `n/i`）在 window/global 列移动；`Tab` 切换窗口 pane；`N` 把 todo 传到
      window scope，`I` 传到 global scope；`c` 切换显示 completed；
-   - `u/e` 移动、`Ctrl-U/E` 重排、`y` 复制、`Esc` 关闭。
+   - `j/k` 移动、`Ctrl-U/E` 重排、`y` 复制、`Esc` 关闭。
    
    添加窗口级 todo 后，work-status 行会显示 `󰎚 <open count>` 和
    `󰁔 <first open title>`。
@@ -409,6 +424,66 @@ agent todos [--window <id>] [--global] [--all] [--open] [--json]
 完整示例、promote 流程、Todos 三个 pane 的键位和 CLI 参数见
 [goals-todos.md](./goals-todos.md)。
 
+### 8.6 Activity Monitor
+
+入口：`M-s` 打开 palette 后搜索 `activity`，选择 `Activity Monitor`；或在 palette 中按
+`Alt-W`，或直接运行：
+
+```bash
+agent palette --mode activity
+```
+
+面板把进程列表与 tmux session/window/pane 关联，显示 CPU、内存、实时上下行速率、
+监听端口和命令；Linux 数据源为 `ps`（进程/RSS）与 `ss`（`-tinp` 网络计数、
+`-lntup` 监听端口），macOS 仍使用 `top`/`nettop`/`lsof`。首次打开立即加载端口与全部数据。
+
+| 键 | 动作 |
+|---|---|
+| `j` / `k`（兼容 `u` / `e`；`,/.` ±5） | 上下移动 |
+| `h` / `l`（兼容 `n` / `i`）或 `c/m/J/K/o/t/f` | 切换排序字段（CPU/MEM/DOWN/UP/PORTS/LOCATION/PROCESS） |
+| `r` | 反转排序方向 |
+| `a` | 切换 all / 仅 tmux 相关进程 |
+| `p` | 固定选中进程（follow item） |
+| `Enter` / `g` | 跳到进程所属 tmux session/window/pane |
+| `y` | 复制 PID、命令、端口、tmux 位置等字段 |
+| `d` / `D` | 确认后发送 `SIGTERM` |
+| `Esc` | 返回 palette |
+| `Alt-S` | 关闭 palette |
+
+
+### 8.7 Bottom-right Status 面板
+
+入口：`M-s` 打开 palette，搜索 `status` 或 `bottom-right`，选择
+`System → Bottom-right Status`；或直接运行：
+
+```bash
+agent palette --mode status
+```
+
+面板控制 tmux 右下角 `agent tmux right-status` 的模块开关（固定顺序，与渲染顺序一致）：
+`cpu`、`load`、`network`、`ip`、`ram`、`memory`、`window_memory`、`session_memory`、
+`total_memory`、`disk`、`battery`、`uptime`、`flash_moe`、`jobs`、`host`、`scratch`。
+说明：
+
+- `j` / `k`（兼容 `u` / `e`、`Ctrl-U`/`Ctrl-E`、方向键、`,`/`.` ±5）移动，
+  `Enter` / `Space` 切换 ON/OFF，`Esc` 返回 palette，`Alt-S` 关闭整个 palette；
+- 常用信息模块默认开启：`ip` 显示默认路由接口的主 IPv4 地址，`ram` 只显示系统
+  RAM 占用百分比（如 `36%`）；无数据时自动隐藏；
+- byobu 风格系统模块：`load`（1 分钟负载）、`disk`（`MONITORED_DISK` 或 `/`
+  的总量与使用率）、`battery`（电量与充放电方向，无电池主机自动隐藏）、
+  `uptime`（运行时间）；Linux 分别读取 `/proc/loadavg`、`df -Pk`、
+  `/sys/class/power_supply`、`/proc/uptime`、`/proc/meminfo`，macOS 使用
+  `sysctl`/`df`/`pmset`/`vm_stat`；当前主机没有对应硬件时，面板把该行标为 `N/A`
+  且不写入配置；
+- 切换会写回 `~/.config/agent-tracker/agent-config.json` 的 `status_right`，并执行
+  `tmux refresh-client -S` 立即刷新；
+- 只有 tmux 状态栏模式为 `agent` 或 `agent+work` 时才显示这些模块；用
+  `~/.setup/tmux/tmux-status/right-status.sh agent+work` 切换（`plain` 等模式不使用）；
+- 面板中的顺序不可拖拽/重排；关闭某个模块只是隐藏，位置保留；
+- `window_memory` / `session_memory` / `total_memory` 受 `memory_totals` 兜底控制，
+  `mem_usage_cache.py` 不存在时 Linux 自动使用内置内存采集；
+- 切换后若面板仍显示旧值，等下一次 tmux 状态栏刷新或按 `tmux refresh-client -S`。
+
 ## 9. 配置（agent-config.json）
 
 当前：
@@ -416,10 +491,10 @@ agent todos [--window <id>] [--global] [--all] [--open] [--json]
 ```json
 {
   "keys": {
-    "move_left": "n",
-    "move_right": "i",
-    "move_up": "u",
-    "move_down": "e",
+    "move_left": "h",
+    "move_right": "l",
+    "move_up": "k",
+    "move_down": "j",
     "edit": "Enter",
     "cancel": "Escape",
     "add_todo": "a",
@@ -435,26 +510,31 @@ agent todos [--window <id>] [--global] [--all] [--open] [--json]
   },
   "devices": ["web-server"],
   "status_right": {
-    "cpu": false,
-    "network": false,
+    "ip": false,
     "memory": false,
     "memory_totals": false,
     "window_memory": false,
     "session_memory": false,
-    "total_memory": false,
+    "uptime": false,
+    "scratch": true,
     "flash_moe": false,
-    "host": true,
-    "jobs": true,
-    "scratch": true
+    "host": false,
+    "jobs": true
   }
 }
 ```
 
 - `devices` 已裁剪为 Linux 的 `web-server`（原上游是 mac 设备名）；
-- `host`/`jobs`/`scratch` 为 `true`，供 tmux 的 `agent` / `agent+work` 模式显示
-  host、运行中 job、scratch 状态；
-- `cpu`/`network`/`memory` 为 `false`；CPU/网络在代码里是 macOS 语法，Linux 上
-  不建议开启；memory 还需要 `mem_usage_cache.py` 缓存；
+- `ip`/`memory`/`host`/`uptime` 当前为 `false`，`jobs`/`scratch` 为 `true`；
+- 未出现在 JSON 中的键使用默认值 `true`，所以当前实际启用 `cpu`、`load`、`network`、
+  `ram`、`disk`、`battery`、`scratch`、`jobs`，关闭 `ip`、`memory`、`flash_moe`、
+  `host`、`uptime` 与三个 memory totals（`window_memory` / `session_memory` /
+  `total_memory`）；`battery` 在没有电池硬件时仍为 ON 但不渲染，面板标为 `N/A`；
+  可用 Bottom-right Status 面板或直接编辑 JSON 修改；
+- Linux 已支持 CPU（`/proc/stat`）、network（`/proc/net/dev` + `/proc/net/route`）、
+  IP（默认路由接口或首个物理接口的 IPv4）、RAM（`/proc/meminfo`）、memory（原生
+  `tmux`+`ps` 缓存，自动回退，无需 `mem_usage_cache.py`）、load、disk、battery、
+  uptime；
 - `plain` 等非 agent 模式不使用这些模块。
 
 ## 10. Linux 补丁（相对上游 `.config/agent-tracker`）
@@ -468,7 +548,25 @@ agent todos [--window <id>] [--global] [--all] [--open] [--json]
 5. Linux 通知链 + WSL 支持（`cmd/tracker-server/notification.go`）；
 6. `statusRefreshAsync` 忽略 `no current client`；
 7. tmux server 重启清理（`@agent_tracker_server_id`）与 prune/reset 脚本；
-8. SIGTERM 干净退出（systemd 不再显示 FAILURE）。
+8. SIGTERM 干净退出（systemd 不再显示 FAILURE）；
+9. Activity Monitor Linux 采集：RSS 来自 `ps`，网络与监听端口来自 `ss`（移除对 macOS
+   `top`/`nettop` 的 Linux 依赖），并修复 `--mode activity` 首次刷新丢失、刷新过程中
+   重开面板不启动 tick、内容高度超出终端一行的问题；
+10. tmux right-status Linux 后端：CPU `/proc/stat`、网络 `/proc/net/dev` +
+    `/proc/net/route`、主 IP（默认路由接口/首个物理接口 IPv4）、系统 RAM
+    `/proc/meminfo`、内存原生 `tmux list-panes`+`ps` 汇总并写入
+    `/tmp/tmux-mem-usage.json`；新增 load/ip/ram/disk/battery/uptime 模块（无数据
+    自动隐藏）；macOS 行为保留（RAM 用 `hw.memsize`+`vm_stat`）；
+11. 跨平台剪贴板：palette/todos/activity/`agent clip` 本地读写按
+    `wl-*` → `xclip` → `xsel` → `pbpaste`/`pbpaste` → WSL `powershell.exe` 回退；
+12. LLM quotas secret：优先环境变量，其次 `~/.config/setup/secrets.env`（或
+    `SETUP_SECRETS_FILE`），macOS 再回退 Keychain；
+13. 浏览器控制 Linux：自动发现 Playwright Chromium / PATH 中 Chrome/Chromium，Linux
+    直接启动并走 CDP 标签激活/当前页查询，截图压缩在无 `sips` 时使用 Go 原生 JPEG
+    缩放；macOS 保持 Chrome for Testing + AppleScript；
+14. 移除 `lsof` 强依赖：端口监听检查使用 `/proc/net/tcp*` 与 `ss`，进程 cwd 读取
+    `/proc/<pid>/cwd`（回退 `lsof`）；`ensure-server.sh` 适配 util-linux `script`
+    语法；`sqlite3` CLI 加入 apt 清单用于 OpenCode session 查询。
 
 ## 11. 故障排查
 
@@ -507,6 +605,9 @@ go test ./...
 - tasks 主要保存在服务内存中；服务重启会清空当前任务；
 - `goals/todos` 是文件持久化；`board`/`memory`/`quotas` 面板依赖个人数据源
   （`~/base`、本地服务），不是 setup Linux 默认功能；
-- `agent browser`/`clip` 偏 macOS；
-- `agent start` 工作区管理依赖 git/opencode/tmux 与仓库配置，非核心路径；
+- `agent browser` 在 Linux 需要可用的 Chrome/Chromium（Playwright 缓存或 PATH）与图形/
+  显示环境；无显示服务器的纯 headless 环境需自行配置虚拟显示；
+- `agent clip` 远端命令假定 SSH 主机有 `pbpaste`/`pbcopy`（默认 `dmini` 为 macOS），
+  Linux 本地读写已跨平台；
+- `agent start` 工作区管理依赖 git/opencode/tmux、`sqlite3` CLI 与仓库配置，非核心路径；
 - 上游 board/timeline/Apple Reminders 改动不适用于本仓库。

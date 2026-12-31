@@ -20,7 +20,8 @@ palette 操作、与 tmux work-status 的关系，以及常见问题。
 - **goal/thread/todo 是你的规划层**，不创建就不会在 work-status 里显示；
 - **draft** 是自动产生的：某个 window 有 tracker 活动但还没有正式 thread 时，
   Goals 视图里显示为 `[draft]`，可将它 promote 成 thread；
-- `agent tmux right-status`（`agent` 模式）只显示 host/jobs/scratch 等模块，
+- `agent tmux right-status`（`agent` 模式）只显示硬件/系统/会话模块
+  （cpu、load、network、ip、ram、disk、battery、uptime、host、jobs、scratch 等），
   **不显示 goals/todos/tracker 摘要**；goals/todos 显示在 `*+work` 模式的
   第 0 行 `agent tmux work-status`。
 
@@ -115,12 +116,13 @@ $A goal current-thread
 
 ```text
 a       添加 todo（当前 scope）；输入标题后 Enter
-k       添加并置顶
+K       添加并置顶
 Space   切换完成
 E       编辑
 d / x   删除（需要确认）
 1/2/3   设置优先级 1/2/3
-n / i   在 window pane 与 GLOBAL pane 之间移动
+j / k   上下移动（兼容 u / e）
+h / l   在 window pane 与 GLOBAL pane 之间移动（兼容 n / i）
 Tab     在 WINDOW 与 ALL WINDOWS pane 之间切换
 N       从 GLOBAL 把选中 todo 移到当前 window
 I       从 window/all-windows 把选中 todo 移到 GLOBAL
@@ -186,12 +188,12 @@ $A palette --mode todos
 
 | 键 | 动作 |
 |---|---|
-| `u` / `e`（`,/.` ±5） | 上下移动 |
-| `Alt-U` / `Alt-E` | 同级重排 |
-| `n` / `left` | 跳到父 goal / 折叠到父级 |
-| `right` / `>` | 展开/折叠选中 thread/draft 的 todos |
+| `j` / `k`（兼容 `u` / `e`；`,/.` ±5） | 上下移动 |
+| `Alt-J` / `Alt-K`（兼容 `Alt-U` / `Alt-E`） | 同级重排 |
+| `h` / `left`（兼容 `n`） | 跳到父 goal / 折叠到父级 |
+| `l` / `right` / `>` | 展开/折叠选中 thread/draft 的 todos |
 | `Enter` | goal 展开/折叠；bound thread 跳到其 window；planned thread 绑定当前 window；draft/todo 跳到对应 window |
-| `l` | 切换 assigned/unassigned 过滤 |
+| `f` | 切换 assigned/unassigned 过滤 |
 | `r` / `R` | 重命名选中项 / 重命名当前窗口 thread |
 | `g` | 给选中项设置 goal（fuzzy picker） |
 | `b` | 设置 blocker（选 blocking thread） |
@@ -210,7 +212,7 @@ $A palette --mode todos
 `p` 的 promote 流程：
 
 1. 选中 `[draft]` 按 `p` 进入 goal picker；
-2. `u` / `e` 移动，`Enter` 确认（也可选 `no goal`）；
+2. `Alt-J` / `Alt-K`（或方向键）移动，`Enter` 确认（也可选 `no goal`）；
 3. `a` 可在 picker 中直接新建 goal，`Esc` 取消；
 4. 确认后 thread 名默认使用 draft 的显示名（通常是 window 名）；
    需要自定义名字时，promote 后按 `r` 重命名，或用 CLI
@@ -225,14 +227,14 @@ Todos 视图有三个 pane：`WINDOW`（当前 window）、`ALL WINDOWS`（其�
 
 | 键 | 动作 |
 |---|---|
-| `u` / `e` | 上下移动 |
+| `j` / `k`（兼容 `u` / `e`） | 上下移动 |
 | `Ctrl-U` / `Ctrl-E` | 重排 todo |
-| `n` | 回到上一次的 window pane（`WINDOW`/`ALL WINDOWS`） |
-| `i` | 移到 `GLOBAL` pane |
+| `h`（兼容 `n`） | 回到上一次的 window pane（`WINDOW`/`ALL WINDOWS`） |
+| `l`（兼容 `i`） | 移到 `GLOBAL` pane |
 | `Tab` / `Shift-Tab` | 在 `WINDOW` 与 `ALL WINDOWS` 之间切换 |
 | `Space` | 切换完成 |
 | `a` / `Alt-A` | 添加 todo 到当前 scope |
-| `k` | 添加并插到顶部 |
+| `K` | 添加并插到顶部 |
 | `E` | 编辑标题 |
 | `y` | 复制标题 |
 | `d` / `x` | 删除（弹出确认） |
@@ -368,7 +370,7 @@ $A goal done --thread th_2 --undo
   planned thread 是确认后删除；
 - palette 不允许直接删除 window-bound thread；window 关闭后由 `reap` 或
   `agent goal cleanup-window --window @N` 清理；
-- 需要调整层级/顺序用 Goals 视图的 `m`（move mode）或 `Alt-U`/`Alt-E`。
+- 需要调整层级/顺序用 Goals 视图的 `m`（move mode）或 `Alt-J`/`Alt-K`（兼容 `Alt-U`/`Alt-E`）。
 
 ### 6.4 添加 todo 并显示
 

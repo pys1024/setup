@@ -56,6 +56,7 @@ type paletteModel struct {
 	openedAt                time.Time
 	quickSecondaryEscCloses bool
 	singlePanelMode         bool
+	initCmd                 tea.Cmd
 	width                   int
 	height                  int
 	result                  paletteResult
@@ -474,7 +475,7 @@ func (r *paletteRuntime) applyDeviceSwitch(deviceID string) error {
 	runCmd := gatedWorkspaceCommand(
 		workspace,
 		bootstrapRepoReadyPath(workspace),
-		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/zsh}", shellQuote(workspace), shellQuote(deviceID)),
+		fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/bash}", shellQuote(workspace), shellQuote(deviceID)),
 	)
 	if err := runTmux("respawn-pane", "-k", "-t", paneID, runCmd); err != nil {
 		return fmt.Errorf("failed to restart server: %w", err)
@@ -629,14 +630,14 @@ func (r *paletteRuntime) buildActions() []paletteAction {
 		paletteAction{
 			Section:  "Clipboard",
 			Title:    "Pull dmini clipboard",
-			Subtitle: "Background job: copy dmini's clipboard (text) to this Mac",
+			Subtitle: "Background job: copy dmini's clipboard (text) to this machine",
 			Keywords: []string{"clipboard", "dmini", "pull", "copy", "paste", "sync", "remote", "pbpaste", "host"},
 			Kind:     paletteActionClipPullDmini,
 		},
 		paletteAction{
 			Section:  "Clipboard",
 			Title:    "Push to dmini clipboard",
-			Subtitle: "Background job: copy this Mac's clipboard (text) to dmini",
+			Subtitle: "Background job: copy this machine's clipboard (text) to dmini",
 			Keywords: []string{"clipboard", "dmini", "push", "copy", "paste", "sync", "remote", "pbcopy", "host"},
 			Kind:     paletteActionClipPushDmini,
 		},
@@ -959,7 +960,7 @@ func (r *paletteRuntime) execute(result paletteResult) (bool, string, error) {
 		runCmd := gatedWorkspaceCommand(
 			r.record.WorkspaceRoot,
 			bootstrapRepoReadyPath(r.record.WorkspaceRoot),
-			fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/zsh}", shellQuote(r.record.WorkspaceRoot), shellQuote(r.record.Device)),
+			fmt.Sprintf("cd %s; ./ensure-server.sh %s; exec ${SHELL:-/bin/bash}", shellQuote(r.record.WorkspaceRoot), shellQuote(r.record.Device)),
 		)
 		if err := runTmux("respawn-pane", "-k", "-t", r.record.Panes.Run, runCmd); err != nil {
 			return true, "", fmt.Errorf("failed to restart server: %w", err)
@@ -1080,8 +1081,14 @@ func statusRightModuleLabel(module string) string {
 	switch module {
 	case statusRightModuleCPU:
 		return "CPU"
+	case statusRightModuleLoad:
+		return "Load Average"
 	case statusRightModuleNetwork:
 		return "Network"
+	case statusRightModuleIP:
+		return "IP Address"
+	case statusRightModuleRAM:
+		return "RAM Usage"
 	case statusRightModuleMemory:
 		return "Tmux Pane Memory"
 	case statusRightModuleWindowMemory:
@@ -1090,6 +1097,12 @@ func statusRightModuleLabel(module string) string {
 		return "Tmux Session Memory"
 	case statusRightModuleTotalMemory:
 		return "Tmux Total Memory"
+	case statusRightModuleDisk:
+		return "Disk Usage"
+	case statusRightModuleBattery:
+		return "Battery"
+	case statusRightModuleUptime:
+		return "Uptime"
 	case statusRightModuleScratch:
 		return "Scratch"
 	case statusRightModuleFlashMoe:
@@ -1107,8 +1120,14 @@ func statusRightModuleDescription(module string) string {
 	switch module {
 	case statusRightModuleCPU:
 		return "CPU usage"
+	case statusRightModuleLoad:
+		return "1-minute system load average"
 	case statusRightModuleNetwork:
 		return "network throughput"
+	case statusRightModuleIP:
+		return "primary IPv4 address (hidden if unavailable)"
+	case statusRightModuleRAM:
+		return "system RAM usage percentage"
 	case statusRightModuleMemory:
 		return "tmux pane memory"
 	case statusRightModuleWindowMemory:
@@ -1117,6 +1136,12 @@ func statusRightModuleDescription(module string) string {
 		return "tmux session memory"
 	case statusRightModuleTotalMemory:
 		return "total tmux memory"
+	case statusRightModuleDisk:
+		return "monitored filesystem usage (MONITORED_DISK or /)"
+	case statusRightModuleBattery:
+		return "battery charge and charging state (hidden if unavailable)"
+	case statusRightModuleUptime:
+		return "system uptime"
 	case statusRightModuleScratch:
 		return "hidden scratch terminal bell"
 	case statusRightModuleFlashMoe:
@@ -1151,7 +1176,7 @@ func newPaletteModel(runtime *paletteRuntime, state paletteUIState) *paletteMode
 		_ = model.openTodosPanel()
 	}
 	if state.Mode == paletteModeActivity {
-		_, _ = model.openActivityPanel()
+		model.initCmd, _ = model.openActivityPanel()
 	}
 	if state.Mode == paletteModeDevices {
 		model.openDevicesPanel()
@@ -1182,7 +1207,9 @@ func newPaletteModel(runtime *paletteRuntime, state paletteUIState) *paletteMode
 
 func (m *paletteModel) Init() tea.Cmd {
 	var base tea.Cmd
-	if m.memory != nil {
+	if m.initCmd != nil {
+		base = m.initCmd
+	} else if m.memory != nil {
 		base = m.memory.Init()
 	} else if m.goals != nil {
 		base = goalPanelTickCmd()
@@ -1257,13 +1284,10 @@ func (m *paletteModel) openActivityPanel() (tea.Cmd, error) {
 	m.state.Mode = paletteModeActivity
 	m.state.Message = ""
 	m.state.ShowAltHints = false
-	if !m.activity.refreshInFlight {
-		return tea.Batch(
-			activityRequestRefreshBT(true, m.activity.refreshedAt.IsZero(), m.activity),
-			activityTickCmd(),
-		), nil
-	}
-	return nil, nil
+	return tea.Batch(
+		activityRequestRefreshBT(true, m.activity.refreshedAt.IsZero(), m.activity),
+		activityTickCmd(),
+	), nil
 }
 
 func (m *paletteModel) openDevicesPanel() {
@@ -1626,9 +1650,7 @@ func (m *paletteModel) agentPanelCopyLogs() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	text := strings.TrimSpace(string(output))
-	clip := exec.Command("pbcopy")
-	clip.Stdin = strings.NewReader(text)
-	if err := clip.Run(); err != nil {
+	if err := writeSystemClipboard([]byte(text)); err != nil {
 		m.state.Message = err.Error()
 		return m, nil
 	}
@@ -1685,6 +1707,17 @@ func (m *paletteModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.state.Mode == paletteModeJobs && m.jobs != nil && msg.panel == m.jobs && msg.generation == m.jobs.generation {
 			m.jobs.reload()
 			return m, jobsPanelTickCmd(m.jobs)
+		}
+		return m, nil
+	case activityRefreshMsg:
+		if m.activity != nil {
+			model, cmd := m.activity.Update(msg)
+			if updated, ok := model.(*activityMonitorBT); ok {
+				m.activity = updated
+			}
+			if m.state.Mode == paletteModeActivity {
+				return m, cmd
+			}
 		}
 		return m, nil
 	case tea.WindowSizeMsg:
@@ -2153,10 +2186,10 @@ func (m *paletteModel) updateList(key string) (tea.Model, tea.Cmd) {
 		m.state.Selected = next
 	}
 	switch key {
-	case "ctrl+u", "alt+u", "up":
+	case "ctrl+u", "alt+u", "alt+k", "up":
 		navigate(-1)
 		return m, nil
-	case "ctrl+e", "alt+e", "down":
+	case "ctrl+e", "alt+e", "alt+j", "down":
 		navigate(1)
 		return m, nil
 	case "ctrl+n", "left":
@@ -2439,20 +2472,20 @@ func (m *paletteModel) updatePrompt(key string) (tea.Model, tea.Cmd) {
 				deviceCount = 1
 			}
 			switch key {
-			case "ctrl+n", "left", "n":
+			case "ctrl+n", "left", "h", "n":
 				m.state.PromptDeviceIndex = clampInt(m.state.PromptDeviceIndex-1, 0, deviceCount-1)
 				return m, nil
-			case "right", "i":
+			case "right", "l", "i":
 				m.state.PromptDeviceIndex = clampInt(m.state.PromptDeviceIndex+1, 0, deviceCount-1)
 				return m, nil
 			}
 		}
 		if m.state.PromptField == palettePromptFieldWorktree {
 			switch key {
-			case "ctrl+n", "left", "n":
+			case "ctrl+n", "left", "h", "n":
 				m.state.PromptKeepWorktree = false
 				return m, nil
-			case "right", "i":
+			case "right", "l", "i":
 				m.state.PromptKeepWorktree = true
 				return m, nil
 			case " ", "space":
@@ -2462,10 +2495,10 @@ func (m *paletteModel) updatePrompt(key string) (tea.Model, tea.Cmd) {
 		}
 		if m.state.PromptField == palettePromptFieldPull {
 			switch key {
-			case "ctrl+n", "left", "n":
+			case "ctrl+n", "left", "h", "n":
 				m.state.PromptPull = false
 				return m, nil
-			case "right", "i":
+			case "right", "l", "i":
 				m.state.PromptPull = true
 				return m, nil
 			case " ", "space":
@@ -2548,10 +2581,10 @@ func (m *paletteModel) updateSnippets(key string) (tea.Model, tea.Cmd) {
 		m.state.Selected = clampInt(m.state.Selected+delta, 0, len(snippets)-1)
 	}
 	switch key {
-	case "ctrl+u", "up":
+	case "ctrl+u", "alt+u", "alt+k", "up":
 		navigate(-1)
 		return m, nil
-	case "ctrl+e", "down":
+	case "ctrl+e", "alt+e", "alt+j", "down":
 		navigate(1)
 		return m, nil
 	case "ctrl+n", "left":
@@ -3036,8 +3069,8 @@ func (m *paletteModel) renderPrompt(styles paletteStyles, width, height int) str
 			"",
 			styles.modalHint.Render(renderPaletteHintLine(styles, minInt(64, maxInt(28, width-18)), m.state.ShowAltHints,
 				[][][2]string{
-					{{"Enter", "create"}, {"Tab", "focus"}, {"n/i", "choose"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
-					{{"Enter", "create"}, {"n/i", "choose"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+					{{"Enter", "create"}, {"Tab", "focus"}, {"h/l", "choose"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+					{{"Enter", "create"}, {"h/l", "choose"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
 					{{"Esc", "back"}, {footerHintToggleKey, "more"}},
 				},
 				[][][2]string{
@@ -3148,10 +3181,10 @@ func (m *paletteModel) renderAgentPanel(styles paletteStyles, width, height int)
 	list := m.agentList.renderList(styles, innerWidth, contentHeight)
 	footer := renderPaletteModeFooter(styles, width, m.state.Message, m.state.ShowAltHints,
 		[][][2]string{
-			{{"Ctrl-U/E", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "run"}, {"Alt-R", "reload"}, {"Alt-Y", "copy"}, {"Alt-P", "paste"}, {"Alt-C", "clear"}, {"Esc", "back"}},
+			{{"Alt-J/K", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "run"}, {"Alt-R", "reload"}, {"Alt-Y", "copy"}, {"Alt-P", "paste"}, {"Alt-C", "clear"}, {"Esc", "back"}},
 		},
 		[][][2]string{
-			{{"Alt-U/E", "move"}, {"Alt-I", "run"}, {"Alt-R", "reload"}, {"Alt-Y", "copy"}, {"Alt-P", "paste"}, {"Alt-C", "clear"}, {"Esc", "back"}},
+			{{"Alt-J/K", "move"}, {"Alt-I", "run"}, {"Alt-R", "reload"}, {"Alt-Y", "copy"}, {"Alt-P", "paste"}, {"Alt-C", "clear"}, {"Esc", "back"}},
 		},
 	)
 	view := lipgloss.JoinVertical(lipgloss.Left, header, "", filterLine, "", list, "", footer)
@@ -3190,7 +3223,7 @@ func (m *paletteModel) renderOpencodeForkPanel(styles paletteStyles, width, heig
 	list := m.opencodeForkList.renderList(styles, innerWidth, contentHeight)
 	footer := renderPaletteModeFooter(styles, width, m.state.Message, m.state.ShowAltHints,
 		[][][2]string{
-			{{"Ctrl-U/E", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "fork"}, {"Esc", "back"}},
+			{{"Alt-J/K", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "fork"}, {"Esc", "back"}},
 		},
 		[][][2]string{
 			{{"Alt-H", "horizontal"}, {"Alt-V", "vertical"}, {"Alt-W", "window"}, {"Alt-I", "fork"}, {"Esc", "back"}},
@@ -3229,8 +3262,8 @@ func (m *paletteModel) renderSnippets(styles paletteStyles, width, height int) s
 
 	footer := renderPaletteModeFooter(styles, width, m.state.Message, m.state.ShowAltHints,
 		[][][2]string{
-			{{"Ctrl-U/E", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "paste"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
-			{{"Ctrl-U/E", "move"}, {"Enter", "paste"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			{{"Alt-J/K", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "paste"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
+			{{"Alt-J/K", "move"}, {"Enter", "paste"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
 			{{"Enter", "paste"}, {"Esc", "back"}, {footerHintToggleKey, "more"}},
 		},
 		[][][2]string{{{"Alt-S", "close"}, {footerHintToggleKey, "hide"}}, {{"Alt-S", "close"}}},
@@ -3454,8 +3487,7 @@ func applyPaletteInputKey(key string, text *[]rune, cursor *int, allowEnter bool
 }
 
 func readClipboardPaste() string {
-	cmd := exec.Command("pbpaste")
-	out, err := cmd.Output()
+	out, err := readSystemClipboard()
 	if err != nil {
 		return ""
 	}
@@ -3528,8 +3560,8 @@ func renderPaletteModeFooter(styles paletteStyles, width int, message string, sh
 func renderPaletteFooter(styles paletteStyles, width int, message string, showAltHints bool) string {
 	return renderPaletteModeFooter(styles, width, message, showAltHints,
 		[][][2]string{
-			{{"Ctrl-U/E", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "run"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
-			{{"Ctrl-U/E", "move"}, {"Enter", "run"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			{{"Alt-J/K", "move"}, {"Ctrl-N/I", "filter"}, {"Enter", "run"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
+			{{"Alt-J/K", "move"}, {"Enter", "run"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
 			{{"Enter", "run"}, {"Esc", "close"}, {footerHintToggleKey, "more"}},
 		},
 		[][][2]string{

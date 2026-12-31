@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -18,11 +20,17 @@ import (
 
 const (
 	statusRightModuleCPU           = "cpu"
+	statusRightModuleLoad          = "load"
 	statusRightModuleNetwork       = "network"
+	statusRightModuleIP            = "ip"
+	statusRightModuleRAM           = "ram"
 	statusRightModuleMemory        = "memory"
 	statusRightModuleWindowMemory  = "window_memory"
 	statusRightModuleSessionMemory = "session_memory"
 	statusRightModuleTotalMemory   = "total_memory"
+	statusRightModuleDisk          = "disk"
+	statusRightModuleBattery       = "battery"
+	statusRightModuleUptime        = "uptime"
 	statusRightModuleScratch       = "scratch"
 	statusRightModuleFlashMoe      = "flash_moe"
 	statusRightModuleHost          = "host"
@@ -31,11 +39,17 @@ const (
 
 const (
 	statusIconCPU      = ""
+	statusIconLoad     = "󰓅"
 	statusIconNetwork  = "󰖩"
+	statusIconIP       = "󰩠"
+	statusIconRAM      = "󰍛"
 	statusIconMemory   = ""
 	statusIconWindow   = "󰖲"
 	statusIconSession  = ""
 	statusIconTotal    = "󰍛"
+	statusIconDisk     = "󰋊"
+	statusIconBattery  = "󰁹"
+	statusIconUptime   = "󰅐"
 	statusIconAgent    = "󰚩"
 	statusIconScratch  = "✏️"
 	statusIconTodos    = "󰎚"
@@ -48,15 +62,21 @@ const (
 func statusRightModules() []string {
 	return []string{
 		statusRightModuleCPU,
+		statusRightModuleLoad,
 		statusRightModuleNetwork,
+		statusRightModuleIP,
+		statusRightModuleRAM,
 		statusRightModuleMemory,
 		statusRightModuleWindowMemory,
 		statusRightModuleSessionMemory,
 		statusRightModuleTotalMemory,
-		statusRightModuleScratch,
+		statusRightModuleDisk,
+		statusRightModuleBattery,
+		statusRightModuleUptime,
 		statusRightModuleFlashMoe,
-		statusRightModuleHost,
 		statusRightModuleJobs,
+		statusRightModuleHost,
+		statusRightModuleScratch,
 	}
 }
 
@@ -82,6 +102,21 @@ var statusNow = time.Now
 var statusHostname = os.Hostname
 var statusDetectCurrentAgentFromTmux = detectCurrentAgentFromTmux
 var statusLoadRegistry = loadRegistry
+
+var (
+	statusLoadAvgPath     = "/proc/loadavg"
+	statusUptimePath      = "/proc/uptime"
+	statusPowerSupplyDir  = "/sys/class/power_supply"
+	statusDiskMonitorPath = func() string {
+		if value := strings.TrimSpace(os.Getenv("MONITORED_DISK")); value != "" {
+			return value
+		}
+		return "/"
+	}
+	statusBatteryPmsetPattern   = regexp.MustCompile(`(\d+)%;\s*([^;\r\n]+)`)
+	statusBootTimePattern       = regexp.MustCompile(`\bsec\s*=\s*(\d+)`)
+	statusDarwinPageSizePattern = regexp.MustCompile(`page size of (\d+) bytes`)
+)
 
 // memoryCacheFreshFor mirrors STALE_SECONDS in mem_usage_cache.py; skipping
 // the python spawn while fresh avoids a cold start on every status refresh.
@@ -340,9 +375,24 @@ func renderTmuxRightStatus(args tmuxRightStatusArgs) string {
 			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#d08770", Text: label, Bold: true})
 		}
 	}
+	if statusRightModuleEnabled(statusRightModuleLoad) {
+		if label := loadLoadStatusLabel(); label != "" {
+			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#b48ead", Text: label, Bold: true})
+		}
+	}
 	if statusRightModuleEnabled(statusRightModuleNetwork) {
 		if label := loadNetworkStatusLabel(); label != "" {
 			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#8fbcbb", Text: label, Bold: true})
+		}
+	}
+	if statusRightModuleEnabled(statusRightModuleIP) {
+		if label := loadIPStatusLabel(); label != "" {
+			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#88c0d0", Text: label, Bold: true})
+		}
+	}
+	if statusRightModuleEnabled(statusRightModuleRAM) {
+		if label := loadRAMStatusLabel(); label != "" {
+			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#ebcb8b", Text: label, Bold: true})
 		}
 	}
 	memoryStart := len(segments)
@@ -354,6 +404,21 @@ func renderTmuxRightStatus(args tmuxRightStatusArgs) string {
 	segments = append(segments, loadSplitMemoryStatusSegments(args)...)
 	if len(segments) > memoryStart {
 		segments[len(segments)-1].Text += " "
+	}
+	if statusRightModuleEnabled(statusRightModuleDisk) {
+		if label := loadDiskStatusLabel(); label != "" {
+			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#a3be8c", Text: label, Bold: true})
+		}
+	}
+	if statusRightModuleEnabled(statusRightModuleBattery) {
+		if segment, ok := loadBatteryStatusSegment(); ok {
+			segments = append(segments, segment)
+		}
+	}
+	if statusRightModuleEnabled(statusRightModuleUptime) {
+		if label := loadUptimeStatusLabel(); label != "" {
+			segments = append(segments, statusSegment{FG: "#1d1f21", BG: "#81a1c1", Text: label, Bold: true})
+		}
 	}
 	if statusRightModuleEnabled(statusRightModuleFlashMoe) {
 		if segment, ok := loadFlashMoeStatusSegment(); ok {
@@ -716,6 +781,9 @@ func statusThemeColor() string {
 }
 
 func loadCPUStatusLabel() string {
+	if runtime.GOOS == "linux" {
+		return loadLinuxCPUStatusLabel()
+	}
 	output, err := statusCommandOutput("top", "-l", "1", "-n", "0")
 	if err != nil {
 		return ""
@@ -756,11 +824,20 @@ func formatUsagePercent(value float64) string {
 
 func loadNetworkStatusLabel() string {
 	preferred := loadPrimaryNetworkInterface()
-	output, err := statusCommandOutput("netstat", "-ibn")
-	if err != nil {
-		return ""
+	var counters map[string]statusNetworkCounter
+	if runtime.GOOS == "linux" {
+		var err error
+		counters, err = loadLinuxNetworkCounters()
+		if err != nil {
+			return ""
+		}
+	} else {
+		output, err := statusCommandOutput("netstat", "-ibn")
+		if err != nil {
+			return ""
+		}
+		counters = parseNetworkCounters(string(output))
 	}
-	counters := parseNetworkCounters(string(output))
 	iface, current, ok := pickNetworkCounter(counters, preferred)
 	if !ok {
 		return ""
@@ -808,6 +885,9 @@ func loadNetworkStatusLabel() string {
 }
 
 func loadPrimaryNetworkInterface() string {
+	if runtime.GOOS == "linux" {
+		return loadLinuxDefaultInterface()
+	}
 	output, err := statusCommandOutput("route", "-n", "get", "default")
 	if err != nil {
 		return ""
@@ -821,6 +901,167 @@ func loadPrimaryNetworkInterface() string {
 		return strings.TrimSpace(strings.TrimPrefix(line, "interface:"))
 	}
 	return ""
+}
+
+type statusInterfaceAddress struct {
+	Name string
+	IPv4 []string
+}
+
+func loadPrimaryIPv4() string {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	entries := make([]statusInterfaceAddress, 0, len(interfaces))
+	for _, iface := range interfaces {
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		entry := statusInterfaceAddress{Name: iface.Name}
+		for _, addr := range addrs {
+			var ip net.IP
+			switch value := addr.(type) {
+			case *net.IPNet:
+				ip = value.IP
+			case *net.IPAddr:
+				ip = value.IP
+			}
+			if ip == nil || ip.IsLoopback() {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil {
+				entry.IPv4 = append(entry.IPv4, v4.String())
+			}
+		}
+		if len(entry.IPv4) > 0 {
+			entries = append(entries, entry)
+		}
+	}
+	return pickPrimaryIPv4(entries, loadPrimaryNetworkInterface())
+}
+
+func pickPrimaryIPv4(entries []statusInterfaceAddress, preferred string) string {
+	valid := func(entry statusInterfaceAddress) string {
+		for _, value := range entry.IPv4 {
+			ip := net.ParseIP(strings.TrimSpace(value))
+			if ip == nil || ip.IsLoopback() {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil {
+				return v4.String()
+			}
+		}
+		return ""
+	}
+	preferred = strings.TrimSpace(preferred)
+	if preferred != "" {
+		for _, entry := range entries {
+			if entry.Name == preferred {
+				if ip := valid(entry); ip != "" {
+					return ip
+				}
+			}
+		}
+	}
+	for _, entry := range entries {
+		if ignoreNetworkInterface(entry.Name) {
+			continue
+		}
+		if ip := valid(entry); ip != "" {
+			return ip
+		}
+	}
+	return ""
+}
+
+func loadIPStatusLabel() string {
+	ip := loadPrimaryIPv4()
+	if ip == "" {
+		return ""
+	}
+	return fmt.Sprintf(" %s %s ", statusIconIP, ip)
+}
+
+func loadRAMStatusLabel() string {
+	var usedKB, totalKB uint64
+	var ok bool
+	if runtime.GOOS == "linux" {
+		usedKB, totalKB, ok = readLinuxRAMUsage()
+	} else {
+		usedKB, totalKB, ok = readDarwinRAMUsage()
+	}
+	if !ok || totalKB == 0 {
+		return ""
+	}
+	return formatRAMUsage(usedKB, totalKB)
+}
+
+func formatRAMUsage(usedKB, totalKB uint64) string {
+	if totalKB == 0 {
+		return ""
+	}
+	if usedKB > totalKB {
+		usedKB = totalKB
+	}
+	percent := float64(usedKB) * 100 / float64(totalKB)
+	return fmt.Sprintf(" %s %s ", statusIconRAM, formatUsagePercent(percent))
+}
+
+func readDarwinRAMUsage() (uint64, uint64, bool) {
+	totalOutput, err := statusCommandOutput("sysctl", "-n", "hw.memsize")
+	if err != nil {
+		return 0, 0, false
+	}
+	totalBytes, err := strconv.ParseUint(strings.TrimSpace(string(totalOutput)), 10, 64)
+	if err != nil || totalBytes == 0 {
+		return 0, 0, false
+	}
+	vmOutput, err := statusCommandOutput("vm_stat")
+	if err != nil {
+		return 0, 0, false
+	}
+	usedBytes, ok := parseDarwinVMStat(string(vmOutput), totalBytes)
+	if !ok {
+		return 0, 0, false
+	}
+	return usedBytes / 1024, totalBytes / 1024, true
+}
+
+func parseDarwinVMStat(output string, totalBytes uint64) (uint64, bool) {
+	if totalBytes == 0 {
+		return 0, false
+	}
+	pageSize := uint64(4096)
+	if match := statusDarwinPageSizePattern.FindStringSubmatch(output); len(match) == 2 {
+		if parsed, err := strconv.ParseUint(match[1], 10, 64); err == nil && parsed > 0 {
+			pageSize = parsed
+		}
+	}
+	pages := map[string]uint64{}
+	for _, line := range strings.Split(output, "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSuffix(strings.TrimSpace(value), ".")
+		parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+		if err != nil {
+			continue
+		}
+		pages[strings.TrimSpace(key)] = parsed
+	}
+	freePages, ok := pages["Pages free"]
+	if !ok {
+		return 0, false
+	}
+	availablePages := freePages + pages["Pages inactive"] + pages["Pages speculative"]
+	availableBytes := availablePages * pageSize
+	if availableBytes > totalBytes {
+		availableBytes = totalBytes
+	}
+	return totalBytes - availableBytes, true
 }
 
 func parseNetworkCounters(output string) map[string]statusNetworkCounter {
@@ -880,7 +1121,7 @@ func pickNetworkCounter(counters map[string]statusNetworkCounter, preferred stri
 }
 
 func ignoreNetworkInterface(name string) bool {
-	for _, prefix := range []string{"lo", "awdl", "llw", "gif", "stf", "anpi", "ap", "bridge", "pktap"} {
+	for _, prefix := range []string{"lo", "awdl", "llw", "gif", "stf", "anpi", "ap", "bridge", "pktap", "docker", "veth", "br-", "virbr", "tun", "tap", "cni", "flannel", "kube"} {
 		if strings.HasPrefix(name, prefix) {
 			return true
 		}
@@ -1061,6 +1302,10 @@ func goalPathTitles(store *GoalStore, goalID string) []string {
 
 func refreshMemoryUsageCache() {
 	script := statusMemoryCacheRefreshScript()
+	if runtime.GOOS == "linux" && (strings.TrimSpace(script) == "" || !fileExists(script)) {
+		refreshNativeMemoryStatusCache()
+		return
+	}
 	if strings.TrimSpace(script) == "" || !fileExists(script) {
 		return
 	}
@@ -1227,9 +1472,269 @@ func loadHostStatusLabel() string {
 	return fmt.Sprintf(" %s", host)
 }
 
+func parseLoadAverage(output string) (float64, bool) {
+	for _, field := range strings.Fields(strings.TrimSpace(output)) {
+		field = strings.Trim(field, "{}")
+		if field == "" {
+			continue
+		}
+		value, err := strconv.ParseFloat(field, 64)
+		if err != nil {
+			continue
+		}
+		if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+			return 0, false
+		}
+		return value, true
+	}
+	return 0, false
+}
+
+func loadSystemLoadAverage() (float64, bool) {
+	if data, err := os.ReadFile(statusLoadAvgPath); err == nil {
+		if value, ok := parseLoadAverage(string(data)); ok {
+			return value, true
+		}
+	}
+	output, err := statusCommandOutput("sysctl", "-n", "vm.loadavg")
+	if err != nil {
+		return 0, false
+	}
+	return parseLoadAverage(string(output))
+}
+
+func loadLoadStatusLabel() string {
+	value, ok := loadSystemLoadAverage()
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf(" %s %.2f ", statusIconLoad, value)
+}
+
+func parseDFUsage(output string) (int, uint64, bool) {
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 || strings.EqualFold(fields[0], "Filesystem") {
+			continue
+		}
+		percentText := strings.TrimSuffix(fields[4], "%")
+		percent, err := strconv.Atoi(percentText)
+		if err != nil || percent < 0 || percent > 100 {
+			continue
+		}
+		totalKB, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		return percent, totalKB, true
+	}
+	return 0, 0, false
+}
+
+func loadDiskStatusLabel() string {
+	output, err := statusCommandOutput("df", "-Pk", statusDiskMonitorPath())
+	if err != nil {
+		return ""
+	}
+	percent, totalKB, ok := parseDFUsage(string(output))
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf(" %s %s %d%% ", statusIconDisk, formatMemoryKB(int64(totalKB)), percent)
+}
+
+func readBatteryPercent(dir string) (int, bool) {
+	if data, err := os.ReadFile(filepath.Join(dir, "capacity")); err == nil {
+		value, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err == nil {
+			return clampInt(value, 0, 100), true
+		}
+	}
+	for _, pair := range [][2]string{
+		{"energy_now", "energy_full"},
+		{"charge_now", "charge_full"},
+	} {
+		nowData, nowErr := os.ReadFile(filepath.Join(dir, pair[0]))
+		fullData, fullErr := os.ReadFile(filepath.Join(dir, pair[1]))
+		if nowErr != nil || fullErr != nil {
+			continue
+		}
+		now, nowErr := strconv.ParseInt(strings.TrimSpace(string(nowData)), 10, 64)
+		full, fullErr := strconv.ParseInt(strings.TrimSpace(string(fullData)), 10, 64)
+		if nowErr != nil || fullErr != nil || full <= 0 {
+			continue
+		}
+		return clampInt(int(now*100/full), 0, 100), true
+	}
+	return 0, false
+}
+
+func readLinuxBatteryStatus() (int, string, bool) {
+	entries, err := os.ReadDir(statusPowerSupplyDir)
+	if err != nil {
+		return 0, "", false
+	}
+	total := 0
+	count := 0
+	state := ""
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(statusPowerSupplyDir, entry.Name())
+		if typeData, err := os.ReadFile(filepath.Join(dir, "type")); err == nil {
+			if !strings.EqualFold(strings.TrimSpace(string(typeData)), "Battery") {
+				continue
+			}
+		}
+		percent, ok := readBatteryPercent(dir)
+		if !ok {
+			continue
+		}
+		total += percent
+		count++
+		statusData, _ := os.ReadFile(filepath.Join(dir, "status"))
+		value := strings.ToLower(strings.TrimSpace(string(statusData)))
+		switch {
+		case value == "charging":
+			state = "charging"
+		case value == "discharging" && state != "charging":
+			state = "discharging"
+		case (value == "full" || value == "charged") && state == "":
+			state = "full"
+		}
+	}
+	if count == 0 {
+		return 0, "", false
+	}
+	return (total + count/2) / count, state, true
+}
+
+func parsePmsetBattery(output string) (int, string, bool) {
+	match := statusBatteryPmsetPattern.FindStringSubmatch(output)
+	if len(match) != 3 {
+		return 0, "", false
+	}
+	percent, err := strconv.Atoi(match[1])
+	if err != nil {
+		return 0, "", false
+	}
+	state := strings.ToLower(strings.TrimSpace(match[2]))
+	switch state {
+	case "charging", "discharging", "charged", "full":
+	default:
+		state = ""
+	}
+	if state == "charged" {
+		state = "full"
+	}
+	return clampInt(percent, 0, 100), state, true
+}
+
+func loadBatteryStatus() (int, string, bool) {
+	if runtime.GOOS == "darwin" {
+		output, err := statusCommandOutput("pmset", "-g", "batt")
+		if err != nil {
+			return 0, "", false
+		}
+		return parsePmsetBattery(string(output))
+	}
+	return readLinuxBatteryStatus()
+}
+
+func loadBatteryStatusSegment() (statusSegment, bool) {
+	percent, state, ok := loadBatteryStatus()
+	if !ok {
+		return statusSegment{}, false
+	}
+	sign := ""
+	switch state {
+	case "charging":
+		sign = "+"
+	case "discharging":
+		sign = "-"
+	case "full":
+		sign = "="
+	}
+	bg := "#ebcb8b"
+	switch {
+	case state == "charging":
+		bg = "#a3be8c"
+	case percent <= 15:
+		bg = "#bf616a"
+	}
+	return statusSegment{
+		FG:   "#1d1f21",
+		BG:   bg,
+		Text: fmt.Sprintf(" %s %d%%%s ", statusIconBattery, percent, sign),
+		Bold: true,
+	}, true
+}
+
+func formatUptime(seconds int64) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	if seconds >= 86400 {
+		return fmt.Sprintf("%dd%dh", seconds/86400, (seconds%86400)/3600)
+	}
+	if seconds >= 3600 {
+		return fmt.Sprintf("%dh%dm", seconds/3600, (seconds%3600)/60)
+	}
+	if seconds >= 60 {
+		return fmt.Sprintf("%dm", seconds/60)
+	}
+	return fmt.Sprintf("%ds", seconds)
+}
+
+func parseBootTime(output string) (int64, bool) {
+	match := statusBootTimePattern.FindStringSubmatch(output)
+	if len(match) != 2 {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(match[1], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+func loadSystemUptimeSeconds() (int64, bool) {
+	if data, err := os.ReadFile(statusUptimePath); err == nil {
+		fields := strings.Fields(string(data))
+		if len(fields) > 0 {
+			value, err := strconv.ParseFloat(fields[0], 64)
+			if err == nil && value >= 0 {
+				return int64(value), true
+			}
+		}
+	}
+	output, err := statusCommandOutput("sysctl", "-n", "kern.boottime")
+	if err != nil {
+		return 0, false
+	}
+	boot, ok := parseBootTime(string(output))
+	if !ok {
+		return 0, false
+	}
+	now := statusNow().Unix()
+	if now < boot {
+		return 0, false
+	}
+	return now - boot, true
+}
+
+func loadUptimeStatusLabel() string {
+	seconds, ok := loadSystemUptimeSeconds()
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf(" %s %s ", statusIconUptime, formatUptime(seconds))
+}
+
 func defaultStatusRightModuleEnabled(module string) bool {
 	switch module {
-	case statusRightModuleCPU, statusRightModuleNetwork, statusRightModuleMemory, statusRightModuleWindowMemory, statusRightModuleSessionMemory, statusRightModuleTotalMemory, statusRightModuleScratch, statusRightModuleFlashMoe, statusRightModuleHost, statusRightModuleJobs:
+	case statusRightModuleCPU, statusRightModuleLoad, statusRightModuleNetwork, statusRightModuleIP, statusRightModuleRAM, statusRightModuleMemory, statusRightModuleWindowMemory, statusRightModuleSessionMemory, statusRightModuleTotalMemory, statusRightModuleDisk, statusRightModuleBattery, statusRightModuleUptime, statusRightModuleScratch, statusRightModuleFlashMoe, statusRightModuleHost, statusRightModuleJobs:
 		return true
 	default:
 		return false
@@ -1238,7 +1743,7 @@ func defaultStatusRightModuleEnabled(module string) bool {
 
 func isValidStatusRightModule(module string) bool {
 	switch module {
-	case statusRightModuleCPU, statusRightModuleNetwork, statusRightModuleMemory, statusRightModuleWindowMemory, statusRightModuleSessionMemory, statusRightModuleTotalMemory, statusRightModuleScratch, statusRightModuleFlashMoe, statusRightModuleHost, statusRightModuleJobs:
+	case statusRightModuleCPU, statusRightModuleLoad, statusRightModuleNetwork, statusRightModuleIP, statusRightModuleRAM, statusRightModuleMemory, statusRightModuleWindowMemory, statusRightModuleSessionMemory, statusRightModuleTotalMemory, statusRightModuleDisk, statusRightModuleBattery, statusRightModuleUptime, statusRightModuleScratch, statusRightModuleFlashMoe, statusRightModuleHost, statusRightModuleJobs:
 		return true
 	default:
 		return false
@@ -1260,8 +1765,14 @@ func (cfg statusRightConfig) moduleEnabled(module string) bool {
 	switch module {
 	case statusRightModuleCPU:
 		return derefBool(cfg.CPU, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleLoad:
+		return derefBool(cfg.Load, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleNetwork:
 		return derefBool(cfg.Network, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleIP:
+		return derefBool(cfg.IP, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleRAM:
+		return derefBool(cfg.RAM, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleMemory:
 		return derefBool(cfg.Memory, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleWindowMemory:
@@ -1270,6 +1781,12 @@ func (cfg statusRightConfig) moduleEnabled(module string) bool {
 		return derefBool(cfg.SessionMemory, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleTotalMemory:
 		return derefBool(cfg.TotalMemory, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleDisk:
+		return derefBool(cfg.Disk, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleBattery:
+		return derefBool(cfg.Battery, cfg.moduleFallbackEnabled(module))
+	case statusRightModuleUptime:
+		return derefBool(cfg.Uptime, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleScratch:
 		return derefBool(cfg.Scratch, cfg.moduleFallbackEnabled(module))
 	case statusRightModuleFlashMoe:
@@ -1316,8 +1833,14 @@ func (cfg *statusRightConfig) setModuleEnabled(module string, enabled bool) {
 	switch module {
 	case statusRightModuleCPU:
 		cfg.CPU = value
+	case statusRightModuleLoad:
+		cfg.Load = value
 	case statusRightModuleNetwork:
 		cfg.Network = value
+	case statusRightModuleIP:
+		cfg.IP = value
+	case statusRightModuleRAM:
+		cfg.RAM = value
 	case statusRightModuleMemory:
 		cfg.Memory = value
 	case statusRightModuleWindowMemory:
@@ -1326,6 +1849,12 @@ func (cfg *statusRightConfig) setModuleEnabled(module string, enabled bool) {
 		cfg.SessionMemory = value
 	case statusRightModuleTotalMemory:
 		cfg.TotalMemory = value
+	case statusRightModuleDisk:
+		cfg.Disk = value
+	case statusRightModuleBattery:
+		cfg.Battery = value
+	case statusRightModuleUptime:
+		cfg.Uptime = value
 	case statusRightModuleScratch:
 		cfg.Scratch = value
 	case statusRightModuleFlashMoe:
@@ -1341,7 +1870,7 @@ func (cfg *statusRightConfig) isDefault() bool {
 	if cfg == nil {
 		return true
 	}
-	return cfg.CPU == nil && cfg.Network == nil && cfg.Memory == nil && cfg.MemoryTotals == nil && cfg.WindowMemory == nil && cfg.SessionMemory == nil && cfg.TotalMemory == nil && cfg.Scratch == nil && cfg.FlashMoe == nil && cfg.Host == nil && cfg.Jobs == nil
+	return cfg.CPU == nil && cfg.Load == nil && cfg.Network == nil && cfg.IP == nil && cfg.RAM == nil && cfg.Memory == nil && cfg.MemoryTotals == nil && cfg.WindowMemory == nil && cfg.SessionMemory == nil && cfg.TotalMemory == nil && cfg.Disk == nil && cfg.Battery == nil && cfg.Uptime == nil && cfg.Scratch == nil && cfg.FlashMoe == nil && cfg.Host == nil && cfg.Jobs == nil
 }
 
 func derefBool(value *bool, fallback bool) bool {

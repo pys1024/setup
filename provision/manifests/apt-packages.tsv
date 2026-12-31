@@ -5,6 +5,7 @@ zlib1g-dev	system	1	-	zlib headers
 libffi-dev	system	1	-	libffi headers
 libreadline-dev	system	1	-	readline headers
 libsqlite3-dev	system	1	-	SQLite headers
+sqlite3	system	1	-	SQLite CLI for OpenCode session lookup
 libbz2-dev	system	1	-	bzip2 headers
 liblzma-dev	system	1	-	xz/lzma headers
 tk-dev	system	1	-	Tk headers
@@ -23,6 +24,7 @@ tar	system	1	-	tar
 xz-utils	system	1	-	xz utilities
 file	system	1	-	file utility
 procps	system	1	-	process utilities
+iproute2	system	1	-	network sockets (ss) for Activity Monitor
 net-tools	system	1	-	netstat for mnet shell function
 locales	system	1	-	locales
 pkg-config	system	1	-	pkg-config

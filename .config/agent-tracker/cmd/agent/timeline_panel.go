@@ -1060,10 +1060,10 @@ func (m tlModel) footer() string {
 	if m.msg != "" {
 		msg = stOverdue.Render("  ⚠ " + m.msg)
 	}
-	help := " u/e sel · ,/. ±5 · ctrl+u/e pg · n/i days · t today · a all · f fold · D done · / find · L live · m jump · Enter edit · d dates · q quit"
+	help := " j/k sel · ,/. ±5 · ctrl+u/e pg · h/l days · t today · a all · f fold · D done · / find · L live · m jump · Enter edit · d dates · q quit"
 	if m.dateMode {
 		dat = stToday.Render("DATE ") + dat
-		help = " n/i scroll · N/I move block · [ ] extend · { } shrink · c commit · Esc cancel"
+		help = " h/l scroll · N/I move block · [ ] extend · { } shrink · c commit · Esc cancel"
 	}
 	if m.findMode || m.find != "" {
 		cur := "▏"
@@ -1249,9 +1249,9 @@ func (m tlModel) renderEditPanel() string {
 	case m.typing:
 		bottom = " Enter ✓ apply · Esc cancel"
 	case m.pickOpen:
-		bottom = " n/i move · Enter pick · Esc back"
+		bottom = " h/j/k/l move · Enter pick · Esc back"
 	case m.calOpen:
-		bottom = " u/e/n/i · ,/. month · t today · Enter pick"
+		bottom = " h/j/k/l · ,/. month · t today · Enter pick"
 	}
 	out := strings.Join(lines, "\n") + "\n" + stDim.Render(trunc(bottom, panelW-5))
 	return lipgloss.NewStyle().
@@ -1862,11 +1862,11 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 			m.jumpOpen = false
 		case "esc":
 			m.jumpOpen = false
-		case "u":
+		case "u", "k":
 			if m.jumpIdx > 0 {
 				m.jumpIdx--
 			}
-		case "e":
+		case "e", "j":
 			if m.jumpIdx < len(ls)-1 {
 				m.jumpIdx++
 			}
@@ -1928,16 +1928,16 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 				m.calOpen = false
 			case "esc":
 				m.calOpen = false
-			case "u", "up":
+			case "u", "k", "up":
 				m.calSel = m.calSel.AddDate(0, 0, -7)
 				m.syncCal()
-			case "e", "down":
+			case "e", "j", "down":
 				m.calSel = m.calSel.AddDate(0, 0, 7)
 				m.syncCal()
-			case "n", "left":
+			case "n", "h", "left":
 				m.calSel = m.calSel.AddDate(0, 0, -1)
 				m.syncCal()
-			case "i", "right":
+			case "i", "l", "right":
 				m.calSel = m.calSel.AddDate(0, 0, 1)
 				m.syncCal()
 			case ",":
@@ -1962,9 +1962,9 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 				m.pickOpen = false
 			case "esc":
 				m.pickOpen = false
-			case "u", "up", "n", "left":
+			case "u", "k", "up", "n", "h", "left":
 				m.pickIdx = (m.pickIdx - 1 + len(vals)) % len(vals)
-			case "e", "down", "i", "right":
+			case "e", "j", "down", "i", "l", "right":
 				m.pickIdx = (m.pickIdx + 1) % len(vals)
 			}
 			return nil
@@ -1974,13 +1974,13 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 			m.editing, m.msg = false, ""
 		case "c":
 			m.commit()
-		case "u", "up":
+		case "u", "k", "up":
 			m.moveFocus(-1, 0)
-		case "e", "down":
+		case "e", "j", "down":
 			m.moveFocus(1, 0)
-		case "n", "left":
+		case "n", "h", "left":
 			m.moveFocus(0, -1)
-		case "i", "right":
+		case "i", "l", "right":
 			m.moveFocus(0, 1)
 		case "shift+left":
 			m.draft.slide(-1)
@@ -2094,9 +2094,9 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 		}
 	case "q", "ctrl+c":
 		m.back = true
-	case "up", "u":
+	case "up", "u", "k":
 		m.move(-1)
-	case "down", "e":
+	case "down", "e", "j":
 		m.move(1)
 	case "ctrl+u":
 		m.vscroll -= 10
@@ -2108,9 +2108,9 @@ func (m *tlModel) keyTlk(k string, r []rune) tea.Cmd {
 		if n := len(m.rows()); m.vscroll > n-1 {
 			m.vscroll = maxInt(0, n-1)
 		}
-	case "n", "left":
+	case "n", "h", "left":
 		m.origin = m.origin.AddDate(0, 0, -1)
-	case "i", "right":
+	case "i", "l", "right":
 		m.origin = m.origin.AddDate(0, 0, 1)
 	case ",":
 		m.move(-5)

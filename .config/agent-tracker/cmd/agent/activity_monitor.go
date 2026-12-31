@@ -7,6 +7,8 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -119,6 +121,20 @@ type activityRow struct {
 	PID int
 }
 
+var (
+	activityTmuxPanesLoader = loadActivityTmuxPanes
+	activityMemoryLoader    = loadActivityMemory
+	activityNetworkLoader   = loadActivityNetwork
+	activityProcessLoader   = loadActivityProcesses
+	activityPortsLoader     = loadActivityPorts
+)
+
+var (
+	activitySSPIDPattern     = regexp.MustCompile(`pid=(\d+)`)
+	activitySSSentPattern    = regexp.MustCompile(`\bbytes_sent:(\d+)`)
+	activitySSReceivePattern = regexp.MustCompile(`\bbytes_received:(\d+)`)
+)
+
 func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, error) {
 	now := time.Now()
 	snapshot := &activitySnapshot{
@@ -137,7 +153,7 @@ func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, err
 	nonFatal := []string{}
 	needProcessLoad := input.Initial || input.Force || now.Sub(input.LastProcessLoad) >= time.Second
 	if input.Initial || input.Force || now.Sub(input.LastTmuxLoad) >= 4*time.Second {
-		values, err := loadActivityTmuxPanes()
+		values, err := activityTmuxPanesLoader()
 		if err != nil {
 			nonFatal = append(nonFatal, "tmux data unavailable")
 		} else {
@@ -147,7 +163,7 @@ func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, err
 		}
 	}
 	if input.Initial || input.Force || now.Sub(input.LastMemoryLoad) >= 5*time.Second {
-		values, err := loadActivityMemory()
+		values, err := activityMemoryLoader()
 		if err != nil {
 			nonFatal = append(nonFatal, "memory data unavailable")
 		} else {
@@ -157,7 +173,7 @@ func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, err
 		}
 	}
 	if input.Initial || input.Force || now.Sub(input.LastNetworkLoad) >= 2*time.Second {
-		values, err := loadActivityNetwork(snapshot.NetworkByPID, input.LastNetworkLoad, now)
+		values, err := activityNetworkLoader(snapshot.NetworkByPID, input.LastNetworkLoad, now)
 		if err != nil {
 			nonFatal = append(nonFatal, "network data unavailable")
 		} else {
@@ -167,7 +183,7 @@ func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, err
 		}
 	}
 	if needProcessLoad {
-		processes, err := loadActivityProcesses(snapshot.MemoryByPID, snapshot.TmuxByPanePID)
+		processes, err := activityProcessLoader(snapshot.MemoryByPID, snapshot.TmuxByPanePID)
 		if err != nil {
 			return nil, err
 		}
@@ -176,17 +192,16 @@ func collectActivitySnapshot(input activityRefreshInput) (*activitySnapshot, err
 		snapshot.RefreshedAt = now
 	}
 	applyActivityNetwork(snapshot.Processes, snapshot.NetworkByPID)
-	applyActivityPorts(snapshot.Processes, snapshot.PortsByPID)
-	if !input.Initial && (input.Force || now.Sub(input.LastPortLoad) >= 5*time.Second) {
-		values, err := loadActivityPorts(activityPortTargetPIDs(snapshot.Processes, input.ShowAll))
+	if input.Initial || input.Force || snapshot.LastPortLoad.IsZero() || now.Sub(snapshot.LastPortLoad) >= 5*time.Second {
+		values, err := activityPortsLoader(activityPortTargetPIDs(snapshot.Processes, input.ShowAll))
 		if err != nil {
 			nonFatal = append(nonFatal, "port data unavailable")
 		} else {
 			snapshot.PortsByPID = values
 			snapshot.LastPortLoad = now
-			applyActivityPorts(snapshot.Processes, values)
 		}
 	}
+	applyActivityPorts(snapshot.Processes, snapshot.PortsByPID)
 	if len(nonFatal) > 0 {
 		snapshot.Status = strings.Join(nonFatal, "; ")
 	}
@@ -345,6 +360,17 @@ func assignActivityTmuxLocations(processes map[int]*activityProcess, tmuxByPaneP
 }
 
 func loadActivityMemory() (map[int]activityMemory, error) {
+	if runtime.GOOS == "linux" {
+		out, err := runActivityCommand(2500*time.Millisecond, "ps", "axww", "-o", "pid=", "-o", "rss=")
+		if err != nil && strings.TrimSpace(out) == "" {
+			return nil, err
+		}
+		values := parseActivityMemoryPS(out)
+		if len(values) == 0 && err != nil {
+			return nil, err
+		}
+		return values, nil
+	}
 	out, err := runActivityCommand(2500*time.Millisecond, "top", "-l", "1", "-o", "mem", "-n", "500", "-stats", "pid,mem,cmprs")
 	if err != nil && strings.TrimSpace(out) == "" {
 		return nil, err
@@ -368,6 +394,23 @@ func loadActivityMemory() (map[int]activityMemory, error) {
 		return nil, err
 	}
 	return values, nil
+}
+
+func parseActivityMemoryPS(output string) map[int]activityMemory {
+	values := map[int]activityMemory{}
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) < 2 {
+			continue
+		}
+		pid, pidErr := strconv.Atoi(fields[0])
+		rss, rssErr := strconv.ParseInt(fields[1], 10, 64)
+		if pidErr != nil || rssErr != nil || pid <= 0 || rss <= 0 {
+			continue
+		}
+		values[pid] = activityMemory{ResidentMB: float64(rss) / 1024}
+	}
+	return values
 }
 
 func loadActivityTmuxPanes() (map[int]*activityTmuxLocation, error) {
@@ -405,12 +448,25 @@ func loadActivityPorts(pids []int) (map[int][]string, error) {
 		return values, nil
 	}
 	pidList := make([]string, 0, len(pids))
+	targetPIDs := map[int]bool{}
 	for _, pid := range pids {
 		if pid > 0 {
 			pidList = append(pidList, strconv.Itoa(pid))
+			targetPIDs[pid] = true
 		}
 	}
 	if len(pidList) == 0 {
+		return values, nil
+	}
+	if runtime.GOOS == "linux" {
+		out, err := runActivityCommand(1800*time.Millisecond, "ss", "-lntup")
+		if err != nil && strings.TrimSpace(out) == "" {
+			return nil, err
+		}
+		values := parseActivityPortsSS(out, targetPIDs)
+		if len(values) == 0 && err != nil {
+			return nil, err
+		}
 		return values, nil
 	}
 	commands := [][]string{
@@ -462,13 +518,84 @@ func loadActivityPorts(pids []int) (map[int][]string, error) {
 	return values, nil
 }
 
+func parseActivityPortsSS(output string, targetPIDs map[int]bool) map[int][]string {
+	values := map[int][]string{}
+	seen := map[int]map[string]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) < 5 || fields[0] == "Netid" || fields[0] == "State" {
+			continue
+		}
+		port := normalizeActivityPort(fields[4])
+		if port == "" {
+			continue
+		}
+		for _, pid := range parseActivitySSPIDs(line) {
+			if targetPIDs != nil && !targetPIDs[pid] {
+				continue
+			}
+			if seen[pid] == nil {
+				seen[pid] = map[string]bool{}
+			}
+			if seen[pid][port] {
+				continue
+			}
+			seen[pid][port] = true
+			values[pid] = append(values[pid], port)
+		}
+	}
+	for pid := range values {
+		sort.Strings(values[pid])
+	}
+	return values
+}
+
+func parseActivitySSPIDs(line string) []int {
+	matches := activitySSPIDPattern.FindAllStringSubmatch(line, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	seen := map[int]bool{}
+	pids := make([]int, 0, len(matches))
+	for _, match := range matches {
+		if len(match) < 2 {
+			continue
+		}
+		pid, err := strconv.Atoi(match[1])
+		if err != nil || pid <= 0 || seen[pid] {
+			continue
+		}
+		seen[pid] = true
+		pids = append(pids, pid)
+	}
+	return pids
+}
+
 func loadActivityNetwork(previous map[int]activityNetwork, lastLoad, now time.Time) (map[int]activityNetwork, error) {
+	elapsed := 0.0
+	if !lastLoad.IsZero() {
+		elapsed = now.Sub(lastLoad).Seconds()
+	}
+	if runtime.GOOS == "linux" {
+		out, err := runActivityCommand(2*time.Second, "ss", "-tinp")
+		if err != nil && strings.TrimSpace(out) == "" {
+			return nil, err
+		}
+		values := parseActivityNetworkSS(out)
+		if len(values) == 0 && err != nil {
+			return nil, err
+		}
+		return applyActivityNetworkRates(values, previous, elapsed), nil
+	}
 	out, err := runActivityCommand(2*time.Second, "nettop", "-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out")
 	if err != nil && strings.TrimSpace(out) == "" {
 		return nil, err
 	}
 	values := map[int]activityNetwork{}
-	elapsed := now.Sub(lastLoad).Seconds()
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, ",bytes_in,") {
@@ -492,6 +619,74 @@ func loadActivityNetwork(previous map[int]activityNetwork, lastLoad, now time.Ti
 		return nil, err
 	}
 	return values, nil
+}
+
+func parseActivityNetworkSS(output string) map[int]activityNetwork {
+	values := map[int]activityNetwork{}
+	var currentPIDs []int
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "State") || strings.HasPrefix(trimmed, "Netid") {
+			currentPIDs = nil
+			continue
+		}
+		if strings.Contains(trimmed, "users:(") {
+			currentPIDs = parseActivitySSPIDs(trimmed)
+			continue
+		}
+		if !strings.Contains(trimmed, "bytes_sent:") && !strings.Contains(trimmed, "bytes_received:") {
+			if !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, " ") {
+				currentPIDs = nil
+			}
+			continue
+		}
+		if len(currentPIDs) == 0 {
+			continue
+		}
+		bytesOut := parseActivitySSMetric(activitySSSentPattern, trimmed)
+		bytesIn := parseActivitySSMetric(activitySSReceivePattern, trimmed)
+		for _, pid := range currentPIDs {
+			current := values[pid]
+			current.PID = pid
+			current.BytesOut += bytesOut
+			current.BytesIn += bytesIn
+			values[pid] = current
+		}
+		currentPIDs = nil
+	}
+	return values
+}
+
+func parseActivitySSMetric(pattern *regexp.Regexp, line string) int64 {
+	match := pattern.FindStringSubmatch(line)
+	if len(match) < 2 {
+		return 0
+	}
+	value, err := strconv.ParseInt(match[1], 10, 64)
+	if err != nil || value < 0 {
+		return 0
+	}
+	return value
+}
+
+func applyActivityNetworkRates(current, previous map[int]activityNetwork, elapsed float64) map[int]activityNetwork {
+	values := make(map[int]activityNetwork, len(current))
+	for pid, value := range current {
+		value.PID = pid
+		if previousValue, ok := previous[pid]; ok && elapsed > 0 {
+			if value.BytesIn >= previousValue.BytesIn {
+				value.DownKBps = float64(value.BytesIn-previousValue.BytesIn) / 1024.0 / elapsed
+			}
+			if value.BytesOut >= previousValue.BytesOut {
+				value.UpKBps = float64(value.BytesOut-previousValue.BytesOut) / 1024.0 / elapsed
+			}
+		}
+		values[pid] = value
+	}
+	return values
 }
 
 func parseActivityNetworkLine(line string) (activityNetwork, bool) {
@@ -735,7 +930,13 @@ func activityResidentMemoryMB(proc *activityProcess) float64 {
 	if proc == nil {
 		return 0
 	}
-	return proc.ResidentMB
+	if proc.ResidentMB > 0 {
+		return proc.ResidentMB
+	}
+	if proc.RSSKB > 0 {
+		return float64(proc.RSSKB) / 1024
+	}
+	return 0
 }
 
 func activityTotalMemoryMB(proc *activityProcess) float64 {

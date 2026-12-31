@@ -29,7 +29,7 @@
 | `tmux` | default | tmux 配置、脚本、状态栏基础验证（键位保持 `C-x` prefix） |
 | `fonts` | default | Nerd Fonts；WSL 同时复制到 Windows 字体目录 |
 | `brew` | default | Linuxbrew 安装/镜像/受管 formula 更新 |
-| `node` | default | nvm + Node.js LTS（18.04 默认 Node 16）+ npm（npmmirror） |
+| `node` | default | nvm + Node.js LTS（18.04 默认 Node 16）+ npm（npmmirror）；升级时迁移全局 npm 包 |
 | `rust` | default | rustup/rustc/cargo（rsproxy） |
 | `go` | default | Go 工具链（>=1.25.1，brew 优先，tarball 回退） |
 | `python` | default | 系统 Python/pip/venv（apt + pip 镜像） |
@@ -57,6 +57,7 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 | `libffi-dev` | system | 1 | - | libffi headers |
 | `libreadline-dev` | system | 1 | - | readline headers |
 | `libsqlite3-dev` | system | 1 | - | SQLite headers |
+| `sqlite3` | system | 1 | - | SQLite CLI for OpenCode session lookup |
 | `libbz2-dev` | system | 1 | - | bzip2 headers |
 | `liblzma-dev` | system | 1 | - | xz/lzma headers |
 | `tk-dev` | system | 1 | - | Tk headers |
@@ -75,6 +76,7 @@ apt 安装/升级统一使用 `aptitude`（仅 bootstrap 安装 aptitude 自身�
 | `xz-utils` | system | 1 | - | xz utilities |
 | `file` | system | 1 | - | file utility |
 | `procps` | system | 1 | - | process utilities |
+| `iproute2` | system | 1 | - | `ss` network sockets for Activity Monitor and port checks |
 | `net-tools` | system | 1 | - | netstat for mnet shell function |
 | `locales` | system | 1 | - | locales |
 | `pkg-config` | system | 1 | - | pkg-config |
@@ -447,8 +449,11 @@ systemctl status privoxy --no-pager
 
 - **ensure**：真实状态满足则不安装、不写配置、不重启、不创建备份目录；
 - **update**：`aptitude safe-upgrade`（可 `--apt-full-upgrade`）、`brew upgrade` 受管
-  formula、`rustup update`、`nvm install --lts`（Ubuntu 18.04 为 Node 16）、Go 更新等
-  由对应任务报告；
+  formula、`rustup update`、`nvm install --lts`（Ubuntu 18.04 为 Node 16）及版本变化时的
+  `nvm reinstall-packages <旧默认版本>`（迁移全局 npm 包）、Go 更新等由对应任务报告；
+- **nvm 活动版本**：`setup.sh`/`--check` 只激活 `NVM_BIN` 或 nvm default alias 对应版本的
+  `bin`（以及 `$HOME/.local/bin`、`$HOME/.cargo/bin`、Go bin），不会遍历所有
+  `~/.nvm/versions/node/*/bin`，避免报告或运行旧版本里的全局工具；
 - 备份：所有用户文件/软链与系统配置（apt 源、proxychains4/privoxy 等）统一备份到
   `~/.local/state/setup/backups/<timestamp>/`（保留相对路径；`SETUP_BACKUP_DIR`/
   `SETUP_STATE_BACKUP_DIR` 可覆盖），仓库根不再产生 `bak_*` 目录；

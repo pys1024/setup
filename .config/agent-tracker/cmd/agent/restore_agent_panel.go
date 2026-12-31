@@ -56,14 +56,14 @@ func (m *restoreAgentPanelModel) handleKey(key string) {
 		m.setStatus("No matching agent", 1500*time.Millisecond)
 		return
 	}
-	if key == "ctrl+u" || key == "alt+u" || key == "up" {
+	if key == "ctrl+u" || key == "alt+u" || key == "alt+k" || key == "up" {
 		items := m.filteredItems()
 		if len(items) > 0 {
 			m.selected = clampInt(m.selected-1, 0, len(items)-1)
 		}
 		return
 	}
-	if key == "ctrl+e" || key == "alt+e" || key == "down" {
+	if key == "ctrl+e" || key == "alt+e" || key == "alt+j" || key == "down" {
 		items := m.filteredItems()
 		if len(items) > 0 {
 			next := m.selected + 1
@@ -167,7 +167,7 @@ func (m *restoreAgentPanelModel) renderFooter(styles paletteStyles, width int) s
 		return renderShortcutPairs(func(v string) string { return styles.shortcutKey.Render(v) }, func(v string) string { return styles.shortcutText.Render(v) }, "   ", pairs)
 	}
 	footer := pickRenderedShortcutFooter(width, renderSegments,
-		[][2]string{{"Enter", "restore"}, {"u/e", "move"}, {"Esc", "back"}},
+		[][2]string{{"Enter", "restore"}, {"Alt-J/K", "move"}, {"Esc", "back"}},
 	)
 	status := strings.TrimSpace(m.currentStatus())
 	if status != "" {

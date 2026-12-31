@@ -78,10 +78,10 @@ func (m *jobsPanelModel) handleKey(key string) {
 	case "r":
 		m.reload()
 		return
-	case "u", "up", "ctrl+u", "alt+u":
+	case "u", "k", "up", "ctrl+u", "alt+u":
 		m.cursor = clampInt(m.cursor-1, 0, maxInt(0, len(m.jobs)-1))
 		return
-	case "e", "down", "ctrl+e", "alt+e":
+	case "e", "j", "down", "ctrl+e", "alt+e":
 		m.cursor = clampInt(m.cursor+1, 0, maxInt(0, len(m.jobs)-1))
 		return
 	case ",":
@@ -118,7 +118,7 @@ func (m *jobsPanelModel) render(styles paletteStyles, width, height int) string 
 	} else {
 		body = m.renderJobs(styles, contentWidth, contentHeight)
 	}
-	footer := styles.muted.Render("u/e move · ,/. scroll · r reload · q/esc back")
+	footer := styles.muted.Render("j/k move · ,/. scroll · r reload · q/esc back")
 	view := lipgloss.JoinVertical(lipgloss.Left, header, "", body, "", footer)
 	return lipgloss.NewStyle().Width(width).Height(height).Padding(0, 1).Render(view)
 }
